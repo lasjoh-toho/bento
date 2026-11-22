@@ -16,6 +16,7 @@ import { FONT_CHOICES, firstFamily, injectFonts } from '../fonts'
 import { DATE_PRESETS, TIME_PRESETS, OTHER_FIELDS, formatDate } from '../datefmt'
 import { applyShrunk, assetEntries, deleteAsset, downloadAsset, isFontMime, isImageMime, openMediaLightbox, shrinkPreview } from './medialightbox'
 import { ICONS } from '../icons'
+import { openMorphView } from './morphview'
 import { FormatPainter } from './formatpainter'
 import { t } from '../i18n'
 import { lsJson, lsSet } from '../../../kernel/src/storage.ts'
@@ -227,6 +228,61 @@ export class PropsPanel {
     this.rebuild()
   }
 
+  /** "Quellenverzeichnis aktualisieren" — also the ribbon's Review › Update References */
+  updateReferences() {
+    const lines: string[] = []
+    for (const s of this.store.doc.slides) {
+      for (const e of s.elements) {
+        if (e.type !== 'image' && e.type !== 'text') continue
+        if (!e.citation?.sourceUrl || e.citation.collectInReferences === false) continue
+        const parts = [[e.citation.author?.trim(), e.citation.title?.trim()].filter(Boolean).join(', '), e.citation.sourceUrl, e.citation.retrievedAt ? t('abgerufen am {date}', { date: e.citation.retrievedAt }) : '']
+        lines.push(parts.filter(Boolean).join(', '))
+      }
+    }
+    if (!lines.length) {
+      window.alert(t('Keine Bilder oder Texte mit Quellenangabe im Deck gefunden.'))
+      return
+    }
+    this.edit(() => {
+      const slides = this.store.doc.slides
+      const last = slides[slides.length - 1]
+      if (!last.longRead) last.longRead = { blocks: [] }
+      // A stable id (not a fresh uid() each time) marks this as the
+      // auto-generated block specifically, so running this again UPDATES
+      // it in place rather than appending a second, stale copy.
+      const AUTO_ID = 'lr-auto-citations'
+      const idx = last.longRead.blocks.findIndex((b) => b.id === AUTO_ID)
+      const block: LongReadBlock = { id: AUTO_ID, type: 'references', text: lines.join('\n') }
+      if (idx >= 0) last.longRead.blocks[idx] = block
+      else last.longRead.blocks.push(block)
+    }, true)
+    this.rebuild(true)
+    window.alert(t('{n} Quellenangabe(n) in den Quellennachweise-Block der letzten Folie übernommen.', { n: String(lines.length) }))
+  }
+
+  /** dynamic table of contents on the current slide; `hidden` = the variant before slide 1 */
+  insertToc(hidden: boolean) {
+    this.edit(() => {
+      this.store.slide.elements.push(defaultText({
+        x: 300, y: 160, w: 680, h: 400,
+        fontSize: 26, align: 'left', valign: 'top', lineHeight: 1.7,
+        toc: hidden ? 0 : true, html: '', placeholder: t('Inhaltsverzeichnis (noch keine benannten Folien)'),
+      }))
+    }, true)
+    this.rebuild(true)
+  }
+
+  /** ribbon: format painter from the selected element; false = nothing to copy */
+  paintFormat(): boolean {
+    if (this.painter.active) return this.painter.toggle('')
+    const el = this.store.selectedElements[0]
+    return !!el && this.painter.toggle(el.id)
+  }
+
+  get painting(): boolean {
+    return this.painter.active
+  }
+
   private stale = false
   private suppressNextRebuild = false
 
@@ -272,6 +328,8 @@ export class PropsPanel {
     this.burst = false
     this.host.innerHTML = ''
     this.buildLayersSection()
+    // always built; applyAccordion files it with Übergang and Morph (Jo, 17.11.2026)
+    this.buildAnimSteps()
     const els = this.store.selectedElements
     if (els.length === 0) this.buildSlidePanel()
     else if (els.length === 1) this.buildElementPanel(els[0])
@@ -280,8 +338,112 @@ export class PropsPanel {
     this.painter?.afterRebuild()
   }
 
+  /**
+   * Ribbon tab the panel follows (Collegare, Wunsch Jo): with the ribbon on, the
+   * sections that belong to the active tab come first and open, the rest fold —
+   * Animations shows the slide's animation steps, Transitions the slide's
+   * transition and Morph, and so on. Folding here is temporary (not persisted).
+   */
+  private context: string | null = null
+  private static CONTEXT: Record<string, string[]> = {
+    home: ['Typography', 'Fill & stroke', 'Arrange'],
+    insert: ['Source & playback', 'Chart', 'Data', 'Style'],
+    design: ['Slide', 'Farben', 'Layout'],
+    // Übergänge, Morph und Animationsschritte gehören zusammen (Jo, 17.11.2026):
+    // both tabs show all of them, in the same order; the tab's own ones open
+    transitions: ['Übergang', 'Morph', '-Animationsschritte', '-Presenting'],
+    animations: ['-Übergang', 'Morph', 'Animationsschritte', 'Presenting'],
+    show: ['Slideshow', 'Speaker notes'],
+    review: ['Speaker notes', 'Referenzen'],
+  }
+
+  /**
+   * Families of sections (Jo, 17.11.2026: similar sections sit together):
+   * the panel is sorted by these ranks, stably, so within a family the build
+   * order stays. A section not listed joins the family of the one before it.
+   */
+  private static RANK: Record<string, number> = {
+    'Text': 1, 'Shape': 1, 'Image': 1, 'Diagram': 1, 'Chart': 1, 'Table': 1, 'Audio': 1, 'Video': 1, 'Kamera': 1, 'Position & size': 1, 'Arrange': 1,
+    'Typography': 2, 'Fill & stroke': 2, 'Alt text': 2, 'Fit & corners': 2, 'Ausschneiden und Freistellen': 2, 'Series': 2, 'Data': 2, 'Slices': 2,
+    'Advanced (JSON)': 2, 'Style': 2, 'Camera': 2, 'Bildausschnitt': 2, 'Auf andere Folie kopieren': 2, 'Source & playback': 2,
+    'Slide': 3, 'Farben': 3, 'Layout': 3, 'Effects': 3,
+    'Übergang': 4, 'Morph': 4.1, 'Animationsschritte': 4.2, 'Presenting': 4.3,
+    'Slideshow': 5, 'Interactivity': 5,
+    'Speaker notes': 6, 'Referenzen': 6,
+    'Folie exportieren/importieren': 7, 'Medien': 7, 'Oberfläche': 8,
+  }
+
+  /** with the ribbon on: show only the active tab's sections (toggle in the panel, remembered) */
+  private focusOnly = lsJson<boolean>('bento-panel-focus', true)
+  setContext(tab: string | null) {
+    if (tab === this.context) return
+    this.context = tab
+    this.rebuild(true)
+  }
+
+  /** Animations tab: everything that moves on this slide, in show order. */
+  private buildAnimSteps() {
+    const slide = this.store.slide
+    this.section(t('Animationsschritte'), 'Alles, was sich auf dieser Folie bewegt, in der Reihenfolge der Präsentation: Schritt 0 erscheint mit der Folie, Schritt 1 beim ersten Klick und so weiter.')
+    const moving = slide.elements
+      .map((e, i) => ({ e, i }))
+      .filter(({ e }) => e.fx && (e.fx.enter || e.fx.step || e.fx.countUp || e.fx.loop || e.fx.ambient))
+      .sort((a, b) => (a.e.fx!.step ?? 0) - (b.e.fx!.step ?? 0) || (a.e.fx!.order ?? 0) - (b.e.fx!.order ?? 0) || a.i - b.i)
+    if (!moving.length) {
+      const p = document.createElement('p')
+      p.className = 'ed-hint'
+      p.textContent = t('Noch nichts animiert. Element wählen, dann oben unter „Animationen“ einen Effekt.')
+      this.host.appendChild(p)
+      return
+    }
+    const list = document.createElement('div')
+    list.className = 'ed-anim-steps'
+    // same names as the ribbon's Entrance gallery (PowerPoint terms)
+    const enterNames: Record<string, string> = { fade: 'Fade', 'fade-up': 'Float In', 'fade-down': 'Float Down', 'slide-left': 'Fly In (right)', 'slide-right': 'Fly In (left)', 'slide-up': 'Fly In (bottom)', 'slide-down': 'Fly In (top)' }
+    for (const { e } of moving) {
+      const fx = e.fx!
+      const row = document.createElement('div')
+      row.className = 'ed-anim-step' + (this.store.selection.includes(e.id) ? ' active' : '')
+      const no = document.createElement('span')
+      no.className = 'ed-anim-no'
+      no.textContent = String(fx.step ?? 0)
+      no.title = fx.step ? t('Beim {n}. Klick', { n: String(fx.step) }) : t('Mit der Folie')
+      const label = document.createElement('span')
+      label.className = 'ed-anim-label'
+      label.textContent = this.layerLabel(e)
+      const what = document.createElement('span')
+      what.className = 'ed-anim-what'
+      what.textContent = [fx.enter ? t(enterNames[fx.enter] ?? fx.enter) : '', fx.countUp ? t('Count up') : '', fx.loop ? t('Loop') : '', fx.ambient ? t('Ambient') : ''].filter(Boolean).join(' · ') || t('Fade')
+      const stepBtn = (dir: 1 | -1, glyph: string, tip: string) => {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.className = 'ed-anim-btn'
+        b.textContent = glyph
+        b.title = t(tip)
+        b.disabled = dir < 0 && !fx.step
+        b.addEventListener('click', (ev) => {
+          ev.stopPropagation()
+          const next = Math.max(0, (fx.step ?? 0) + dir)
+          this.mutate(e.id, (x) => {
+            const f = { ...(x.fx ?? {}), step: next || undefined }
+            if (!f.step) delete f.step
+            x.fx = f
+          }, true)
+        })
+        return b
+      }
+      const text = document.createElement('span')
+      text.className = 'ed-anim-text'
+      text.append(label, what)
+      row.append(no, text, stepBtn(-1, '−', 'Früher'), stepBtn(1, '+', 'Später'))
+      row.addEventListener('click', () => this.store.select([e.id]))
+      list.appendChild(row)
+    }
+    this.host.appendChild(list)
+  }
+
   /** Collapsed by default until the user opens them (persisted per title). */
-  private static CLOSED_BY_DEFAULT = new Set(['Slideshow', 'Presenting', 'Interactivity', 'Layout', 'Advanced (JSON)', 'Referenzen', 'Morph', 'Position & size', 'Medien'])
+  private static CLOSED_BY_DEFAULT = new Set(['Slideshow', 'Presenting', 'Interactivity', 'Layout', 'Advanced (JSON)', 'Referenzen', 'Morph', 'Position & size', 'Medien', 'Animationsschritte'])
 
   /**
    * Retrofit the flat panel into an accordion: every .ed-section header
@@ -292,8 +454,19 @@ export class PropsPanel {
   private applyAccordion() {
     let openState: Record<string, boolean> = {}
     openState = lsJson<Record<string, boolean>>('bento-panel-open', {})
-    const headers = [...this.host.querySelectorAll<HTMLElement>('.ed-section')]
-    for (const h of headers) {
+    const headers = [...this.host.querySelectorAll<HTMLElement>(':scope > .ed-section')]
+    // context entries: 'Name' = shown and open, '-Name' = shown but folded
+    const ctx = this.context ? PropsPanel.CONTEXT[this.context] : undefined
+    let wanted = ctx?.map((k) => t(k.replace(/^-/, '')))
+    const wantOpen = new Set(ctx?.filter((k) => !k.startsWith('-')).map((k) => t(k)) ?? [])
+    // nothing of this tab in the current panel (e.g. Home with no selection): keep the usual folding
+    if (wanted && !headers.some((h) => wanted!.includes(h.textContent ?? ''))) wanted = undefined
+    const rankOf = new Map(Object.entries(PropsPanel.RANK).map(([k, r]) => [t(k), r]))
+    const front: HTMLElement[] = []
+    const items: Array<{ h: HTMLElement; body: HTMLElement; rank: number; i: number }> = []
+    let lastRank = 0
+    let hidden = 0
+    headers.forEach((h, i) => {
       const key = h.textContent ?? ''
       const body = document.createElement('div')
       body.className = 'ed-section-body'
@@ -304,18 +477,66 @@ export class PropsPanel {
         n = next
       }
       h.after(body)
-      const isOpen = openState[key] ?? !PropsPanel.CLOSED_BY_DEFAULT.has(key)
+      // dynamic titles ("Ebenen (4)", "Für Auswahl (2 Folien)", "3 elements") keep their place in front
+      const rank = h.classList.contains('ed-section-collapsible') ? 0 : (rankOf.get(key) ?? lastRank)
+      lastRank = rank
+      items.push({ h, body, rank, i })
+      if (h.classList.contains('ed-section-collapsible')) return // Ebenen folds itself
+      const ctxIdx = wanted ? wanted.indexOf(key) : -1
+      if (ctxIdx >= 0) front[ctxIdx] = h
+      const isOpen = wanted ? ctxIdx >= 0 && wantOpen.has(key) : (openState[key] ?? !PropsPanel.CLOSED_BY_DEFAULT.has(key))
       h.classList.add('ed-sec-toggle')
+      if (ctxIdx >= 0) h.classList.add('ed-sec-context')
       if (!isOpen) {
         h.classList.add('closed')
         body.style.display = 'none'
       }
+      // with the ribbon showing a tab, sections of other tabs can be hidden altogether
+      if (wanted && ctxIdx < 0 && this.focusOnly) {
+        h.style.display = 'none'
+        body.style.display = 'none'
+        h.dataset.focusHidden = '1'
+        hidden++
+      }
       h.addEventListener('click', () => {
         const nowClosed = h.classList.toggle('closed')
         body.style.display = nowClosed ? 'none' : ''
+        if (wanted) return // folding that follows the ribbon tab is not remembered
         openState[key] = !nowClosed
         lsSet('bento-panel-open', JSON.stringify(openState))
       })
+    })
+    // similar sections together: stable sort by family
+    items.sort((a, b) => a.rank - b.rank || a.i - b.i)
+    for (const it of items) this.host.append(it.h, it.body)
+    // the active tab's sections first, in the order the tab lists them
+    for (const h of front.filter(Boolean).reverse()) {
+      const body = h.nextElementSibling
+      this.host.prepend(h)
+      if (body) h.after(body)
+    }
+    // the Ebenen list stays on top
+    const layers = items.find((it) => it.rank === 0 && it.h.classList.contains('ed-section-collapsible'))
+    if (layers) {
+      this.host.prepend(layers.h)
+      layers.h.after(layers.body)
+    }
+    if (wanted && (hidden || !this.focusOnly)) {
+      const bar = document.createElement('div')
+      bar.className = 'ed-focusbar'
+      const label = document.createElement('span')
+      label.textContent = this.focusOnly ? t('{n} weitere Bereiche ausgeblendet', { n: String(hidden) }) : t('Alle Bereiche sichtbar')
+      const toggle = document.createElement('button')
+      toggle.type = 'button'
+      toggle.textContent = this.focusOnly ? t('Alle zeigen') : t('Nur passende')
+      toggle.title = t('Bereiche, die nicht zur gewählten Registerkarte des Menübands gehören, aus- oder einblenden')
+      toggle.addEventListener('click', () => {
+        this.focusOnly = !this.focusOnly
+        lsSet('bento-panel-focus', JSON.stringify(this.focusOnly))
+        this.rebuild(true)
+      })
+      bar.append(label, toggle)
+      this.host.prepend(bar)
     }
   }
 
@@ -365,11 +586,23 @@ export class PropsPanel {
     }
     this.row('Background', this.color(slide.background, (v, fin) =>
       this.edit(() => { this.store.slide.background = v }, fin), undefined, true))
+
+    // Übergang, Morph und Animationsschritte stehen zusammen (Jo, 17.11.2026)
+    this.section(t('Übergang'))
     this.row('Transition', this.select(
       ['none', 'fade', 'slide', 'zoom', 'morph'],
       slide.transition,
       (v) => this.edit(() => { this.store.slide.transition = v as TransitionKind }, true),
     ))
+    const allTr = document.createElement('button')
+    allTr.className = 'ed-btn ed-btn-block'
+    allTr.textContent = t('Auf alle Folien anwenden')
+    allTr.addEventListener('click', () => {
+      const v = this.store.slide.transition
+      this.store.commit(() => { for (const s of this.store.doc.slides) s.transition = v })
+    })
+    this.host.appendChild(allTr)
+    this.buildSlideMorph()
 
     // Deck-wide slideshow chrome, in its own section: these are not properties
     // of THIS slide (the section above) but of how the whole deck presents, and
@@ -643,36 +876,7 @@ export class PropsPanel {
     citeBtn.className = 'ed-btn ed-btn-block'
     citeBtn.textContent = t('Quellenverzeichnis aktualisieren')
     citeBtn.title = t('Sammelt die Quellenangaben aller Bilder im gesamten Deck (Quelle + Abrufdatum, unabhängig davon, ob Autor/Ort gesetzt sind) in einem Quellennachweise-Block auf der letzten Folie. Erneutes Ausführen ersetzt die zuvor gesammelte Liste, statt sie zu verdoppeln.')
-    citeBtn.addEventListener('click', () => {
-      const lines: string[] = []
-      for (const s of this.store.doc.slides) {
-        for (const e of s.elements) {
-          if (e.type !== 'image' && e.type !== 'text') continue
-          if (!e.citation?.sourceUrl || e.citation.collectInReferences === false) continue
-          const parts = [[e.citation.author?.trim(), e.citation.title?.trim()].filter(Boolean).join(', '), e.citation.sourceUrl, e.citation.retrievedAt ? t('abgerufen am {date}', { date: e.citation.retrievedAt }) : '']
-          lines.push(parts.filter(Boolean).join(', '))
-        }
-      }
-      if (!lines.length) {
-        window.alert(t('Keine Bilder oder Texte mit Quellenangabe im Deck gefunden.'))
-        return
-      }
-      this.edit(() => {
-        const slides = this.store.doc.slides
-        const last = slides[slides.length - 1]
-        if (!last.longRead) last.longRead = { blocks: [] }
-        // A stable id (not a fresh uid() each time) marks this as the
-        // auto-generated block specifically, so running this again UPDATES
-        // it in place rather than appending a second, stale copy.
-        const AUTO_ID = 'lr-auto-citations'
-        const idx = last.longRead.blocks.findIndex((b) => b.id === AUTO_ID)
-        const block: LongReadBlock = { id: AUTO_ID, type: 'references', text: lines.join('\n') }
-        if (idx >= 0) last.longRead.blocks[idx] = block
-        else last.longRead.blocks.push(block)
-      }, true)
-      this.rebuild(true)
-      window.alert(t('{n} Quellenangabe(n) in den Quellennachweise-Block der letzten Folie übernommen.', { n: String(lines.length) }))
-    })
+    citeBtn.addEventListener('click', () => this.updateReferences())
     this.host.appendChild(citeBtn)
     this.row(t('Auf Abschlussfolie zeigen'), this.toggle(this.store.doc.showEndScreenReferences !== false, (v) =>
       this.edit(() => { this.store.doc.showEndScreenReferences = v }, true)))
@@ -680,32 +884,14 @@ export class PropsPanel {
     tocBtn.className = 'ed-btn ed-btn-block'
     tocBtn.textContent = t('Inhaltsverzeichnis einfügen')
     tocBtn.title = t('Fügt ein dynamisches Inhaltsverzeichnis ein, das alle Folien mit Titel aufführt — bleibt automatisch aktuell, auch wenn Folien später hinzukommen, umbenannt oder entfernt werden.')
-    tocBtn.addEventListener('click', () => {
-      this.edit(() => {
-        this.store.slide.elements.push(defaultText({
-          x: 300, y: 160, w: 680, h: 400,
-          fontSize: 26, align: 'left', valign: 'top', lineHeight: 1.7,
-          toc: true, html: '', placeholder: t('Inhaltsverzeichnis (noch keine benannten Folien)'),
-        }))
-      }, true)
-      this.rebuild(true)
-    })
+    tocBtn.addEventListener('click', () => this.insertToc(false))
     this.host.appendChild(tocBtn)
 
     const tocHiddenBtn = document.createElement('button')
     tocHiddenBtn.className = 'ed-btn ed-btn-block'
     tocHiddenBtn.textContent = t('Verstecktes Inhaltsverzeichnis einfügen (vor Folie 1)')
     tocHiddenBtn.title = t('Wie oben, aber diese Folie wird dabei automatisch aus dem normalen Weiter/Zurück-Durchlauf ausgeblendet — erreichbar nur über Zurück direkt an Folie 1, oder den unsichtbaren Knopf oben in der Mitte jeder anderen Folie.')
-    tocHiddenBtn.addEventListener('click', () => {
-      this.edit(() => {
-        this.store.slide.elements.push(defaultText({
-          x: 300, y: 160, w: 680, h: 400,
-          fontSize: 26, align: 'left', valign: 'top', lineHeight: 1.7,
-          toc: 0, html: '', placeholder: t('Inhaltsverzeichnis (noch keine benannten Folien)'),
-        }))
-      }, true)
-      this.rebuild(true)
-    })
+    tocHiddenBtn.addEventListener('click', () => this.insertToc(true))
     this.host.appendChild(tocHiddenBtn)
 
     const footnoteBtn = document.createElement('button')
@@ -1388,6 +1574,7 @@ export class PropsPanel {
    */
   private buildMorphProps(el: SlideElement) {
     this.section(t('Morph'))
+    this.host.appendChild(this.morphViewButton())
     const effective = morphKey(el)
 
     const warn = document.createElement('p')
@@ -1442,6 +1629,41 @@ export class PropsPanel {
     }
 
     this.host.appendChild(warn)
+  }
+
+  /** "Morph-Ansicht…": both neighbour slides side by side, pairs joined by dotted lines (editor/morphview.ts) */
+  private morphViewButton(): HTMLButtonElement {
+    const b = document.createElement('button')
+    b.className = 'ed-btn ed-btn-block'
+    b.textContent = t('Morph-Ansicht…')
+    this.hintOn(b, 'Zeigt diese und die nächste Folie nebeneinander; was ineinander morpht, ist mit gepunkteten Linien verbunden. Paare entstehen per Klick links und rechts, ohne Namen einzugeben.')
+    b.addEventListener('click', () => {
+      const i = this.store.currentIndex
+      openMorphView(this.store, i >= this.store.doc.slides.length - 1 ? i - 1 : i)
+    })
+    return b
+  }
+
+  /** Slide panel: how this slide morphs with its neighbours, plus the morph view. */
+  private buildSlideMorph() {
+    const slides = this.store.doc.slides
+    const i = this.store.currentIndex
+    const keys = (k: number) => new Set((slides[k]?.elements ?? []).map(morphKey))
+    const here = keys(i)
+    const count = (k: number) => [...keys(k)].filter((x) => here.has(x)).length
+    const pairsWith = (k: number) => {
+      const n = count(k)
+      return n === 1 ? t('1 Paar mit Folie {s}', { s: String(k + 1) }) : t('{n} Paare mit Folie {s}', { n: String(n), s: String(k + 1) })
+    }
+    this.section(t('Morph'))
+    const p = document.createElement('p')
+    p.className = 'ed-hint'
+    const parts: string[] = []
+    if (i > 0) parts.push(pairsWith(i - 1))
+    if (i < slides.length - 1) parts.push(pairsWith(i + 1))
+    p.textContent = parts.join(' · ') || t('Nur eine Folie')
+    this.host.appendChild(p)
+    if (slides.length > 1) this.host.appendChild(this.morphViewButton())
   }
 
   /** Set or clear an element's morph-key override. Writing the element's own
@@ -2044,7 +2266,7 @@ export class PropsPanel {
   }
 
   /** Bundle a font file into the document and apply it to this element. */
-  private embedFont(el: TextElement) {
+  embedFont(el?: TextElement) {
     const input = document.createElement('input')
     input.type = 'file'
     input.accept = '.woff2,.woff,.ttf,.otf'
@@ -2059,8 +2281,12 @@ export class PropsPanel {
           const doc = this.store.doc
           doc.assets = { ...(doc.assets ?? {}), [asset]: String(reader.result) }
           doc.fonts = [...(doc.fonts ?? []).filter((f) => f.family !== family), { family, asset }]
-          const live = this.store.element(el.id)
-          if (live && live.type === 'text') live.fontFamily = family
+          // from the ribbon: every selected text box gets the new font
+          const ids = el ? [el.id] : this.store.selectedElements.filter((x) => x.type === 'text').map((x) => x.id)
+          for (const id of ids) {
+            const live = this.store.element(id)
+            if (live && live.type === 'text') live.fontFamily = family
+          }
         })
         injectFonts(this.store.doc)
         this.toast(`"${family}" embedded into this file`)
@@ -3229,7 +3455,7 @@ export class PropsPanel {
   }
 
   /** Single element aligns to the slide; a multi-selection aligns to its own bounds. */
-  private align(els: SlideElement[], edge: 'left' | 'centerX' | 'right' | 'top' | 'middleY' | 'bottom') {
+  align(els: SlideElement[], edge: 'left' | 'centerX' | 'right' | 'top' | 'middleY' | 'bottom') {
     const { width, height } = this.store.doc.size
     const box = els.length === 1
       ? { x0: 0, y0: 0, x1: width, y1: height }
@@ -3252,7 +3478,7 @@ export class PropsPanel {
   }
 
   /** Even gaps between elements, first and last stay put. */
-  private distribute(els: SlideElement[], axis: 'x' | 'y') {
+  distribute(els: SlideElement[], axis: 'x' | 'y') {
     if (els.length < 3) return
     const size = axis === 'x' ? 'w' : 'h'
     const sorted = [...els].sort((a, b) => a[axis] - b[axis])
@@ -3271,7 +3497,7 @@ export class PropsPanel {
   }
 
   /** Move the selection one step up/down the paint order (adjacent swap). */
-  private step(els: SlideElement[], dir: 1 | -1) {
+  step(els: SlideElement[], dir: 1 | -1) {
     const ids = new Set(els.map((e) => e.id))
     this.store.commit(() => {
       const arr = this.store.slide.elements
@@ -3325,7 +3551,7 @@ export class PropsPanel {
     this.store.select([])
   }
 
-  private reorder(els: SlideElement[], where: 'front' | 'back') {
+  reorder(els: SlideElement[], where: 'front' | 'back') {
     const ids = new Set(els.map((e) => e.id))
     this.store.commit(() => {
       const slide = this.store.slide
