@@ -270,6 +270,15 @@ export class Editor {
    *  the deck (undoable), toasts, save-before-leave. */
   private wireHost() {
     if (!hostConfig) return
+    // Collegare opened a side menu of its own on one edge: fold our panel on that edge
+    window.addEventListener('message', (ev) => {
+      if (ev.origin !== location.origin || ev.source !== window.parent) return
+      const d = ev.data
+      if (!d || d.type !== 'collegare:side-open' || (d.edge !== 'left' && d.edge !== 'right')) return
+      if (String(d.id || '').startsWith('bento-')) return
+      const el = d.edge === 'left' ? this.sidebar : this.props
+      if (!el.classList.contains('ed-collapsed')) this.togglePanel(d.edge)
+    })
     onHostMessage((msg) => {
       if (msg.bento === 'replace' && msg.doc && typeof msg.doc === 'object') {
         this.store.replaceDoc(msg.doc as import('../model').BentoDoc)
@@ -1208,6 +1217,8 @@ export class Editor {
     const el = side === 'left' ? this.sidebar : this.props
     el.classList.toggle('ed-collapsed')
     this.updatePanelChevrons()
+    // Collegare: only one side menu per edge — tell the host so it closes its own menu on that side
+    if (!el.classList.contains('ed-collapsed')) postToHost({ type: 'collegare:side-open', edge: side, id: 'bento-' + side })
     // the canvas wrap resizes; its ResizeObserver re-fits the stage
   }
 
