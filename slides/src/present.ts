@@ -1112,10 +1112,6 @@ export function startPresentation(
   let speaker: Window | null = null
   let speakerTimer = 0
   let speakerStart = 0
-  // opening the speaker popup drops the main window out of OS fullscreen on most
-  // browsers; this guards the fullscreenchange handler so that bounce doesn't
-  // end the show (see onFsChange).
-  let openingSpeaker = false
   // Reveal reports valid indices only after initialize(). The speaker view can
   // be opened (from the editor) before that, so gate any deck.getIndices() read
   // and re-populate once the deck is ready.
@@ -1245,9 +1241,8 @@ export function startPresentation(
       return
     }
     // guard the whole open + fullscreen-restore dance: the popup makes the
-    // browser leave fullscreen, and without this that would end the show
+    // browser leave fullscreen (which now just returns to the window)
     const wasFullscreen = document.fullscreenElement === overlay
-    openingSpeaker = true
     // ADOPT a window the editor already opened (the clean two-gesture path:
     // opened in its own gesture, never fought fullscreen for this click's
     // activation, never trapped in the fullscreen Space). Only open a fresh one —
@@ -1260,7 +1255,7 @@ export function startPresentation(
       speaker = window.open('', 'bento-speaker', 'width=1200,height=800')
       speakerAdopted = false
     }
-    if (!speaker) { openingSpeaker = false; console.warn('[bento-speaker] popup blocked — allow pop-ups for this site'); return }
+    if (!speaker) { console.warn('[bento-speaker] popup blocked — allow pop-ups for this site'); return }
     setSpeakerWindow(speaker)
     ;(window as unknown as Record<string, unknown>).__bentoSpeaker = speaker // diagnostics
     const d = speaker.document
@@ -1377,7 +1372,6 @@ export function startPresentation(
       // drag them to a second screen to keep the slides fullscreen.)
       document.exitFullscreen?.().catch(() => {})
     }
-    window.setTimeout(() => { openingSpeaker = false }, 500)
   }
 
   // Real fullscreen (F toggles; Present enters it by default). The overlay
@@ -1423,30 +1417,25 @@ export function startPresentation(
     if (req) req.catch(() => {}).then(() => fullscreenSettled())
     else fullscreenSettled()
   }
-  // Set right before OUR OWN code calls exitFullscreen() below, so the
-  // fullscreenchange listener can tell "we just toggled it off ourselves"
-  // apart from "something external left fullscreen" — see onFsChange's own
-  // comment for why that distinction matters now.
-  let togglingOff = false
   const toggleFullscreen = () => {
-    if (document.fullscreenElement) { togglingOff = true; document.exitFullscreen().catch(() => {}) }
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}) }
     else enterFullscreen()
   }
-  // Windowed "view" mode is now a normal, ongoing presentation state (the
+  // Windowed "view" mode is a normal, ongoing presentation state (the
   // fullscreen button lets someone move freely between it and fullscreen
-  // throughout), so leaving fullscreen no longer always means "done
-  // presenting" — only a genuinely EXTERNAL fullscreen exit (the browser's
-  // own UI, an OS gesture — Escape is handled unconditionally elsewhere,
-  // never reaches here) still ends the show outright. Toggling it off via
-  // OUR OWN control (this button, or the F key — both call
-  // toggleFullscreen()) just returns to windowed view instead.
+  // throughout), so leaving fullscreen — by our own control, the browser's
+  // UI or an OS gesture — only returns to that window, never ends the show.
   let wentFullscreen = false
   const onFsChange = () => {
     if (document.fullscreenElement === overlay) { wentFullscreen = true; fsBtn.classList.remove('bento-fs-btn-windowed') }
     else {
       fsBtn.classList.add('bento-fs-btn-windowed')
-      if (togglingOff) { togglingOff = false; return }
-      if (wentFullscreen && !exited && !openingSpeaker) exit()
+      // Losing fullscreen never ends the show any more — it only returns to
+      // the windowed view, exactly like our own Esc / F. Some browsers drop
+      // the fullscreen that the first forward key (→ / Space / PageDown)
+      // asked for right after granting it; ending the show there made the
+      // very first → in Moodle quit the presentation. Esc in the window (or
+      // the end screen / swipe past the end) still leaves the show.
     }
   }
   document.addEventListener('fullscreenchange', onFsChange)
