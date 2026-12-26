@@ -11,6 +11,17 @@ pre-1.0.
 
 ## [Unreleased]
 
+- **Freistellen… uses the shared cutout tool** (Freistell-Kern, MIT, the same file as in Collegare and the
+  Pinnwand; source of truth is Collegare's `client/public/freistellen/freistellen.js`, copied here by
+  `scripts/freistellen-verteilen.sh` — don't edit `slides/src/editor/freistellen.js` by hand). It works right on the
+  image in front of the real slide, with a movable control frame that shows the result against a chosen contrast
+  colour (checkerboard, white, black, green, magenta, own colour; whole image or magnifier) and an optional big
+  window. New tools: colour range, magic wand whose tolerance follows a drag, restore brush, keep-inside for box and
+  ellipse, auto from edge, invert; feather and edge shift preview live. The result is still the non-destructive
+  `mask`; the module loads on first use. Also: hard or soft edge, a pen path (straight segments and Bézier
+  handles; keep inside / remove inside / restore inside) and a clone stamp — when it was used, the edited picture
+  replaces the element's `src` (crop dropped, since the picture is already the cropped region).
+
 ## [1.0.16] — 2026-08-03
 
 - **Fix: the slide could open off-centre, pushed to one side and clipped.**

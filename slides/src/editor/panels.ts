@@ -2975,14 +2975,32 @@ export class PropsPanel {
       maskBtn.textContent = img.mask ? t('Freistellen bearbeiten…') : t('Freistellen…')
       maskBtn.addEventListener('click', async () => {
         if (!img.mask) await this.snapFrameToContainBounds(el.id, img)
-        this.maskElId = el.id
-        this.maskTool = 'eraser'
-        this.canvas.setMaskTool('eraser')
-        this.canvas.setMaskBrushSize(this.maskBrushSize)
-        this.canvas.setMaskTolerance(this.maskTolerance)
-        this.canvas.setMaskFeather(this.maskFeather)
-        this.canvas.setMaskExpand(this.maskExpand)
-        this.canvas.startMask(el.id).then(() => this.rebuild(true))
+        // Shared cutout tool (Freistell-Kern, MIT, same file as in Collegare and Pinnwand): works right on the
+        // image in front of the real slide, with a control frame showing the result against a chosen contrast
+        // colour, and an optional big window. The result stays a non-destructive mask, as before.
+        await import('./freistellen.js')
+        const kern = window.AgFreistellen
+        const cur = this.store.element(el.id) as ImageElement | undefined
+        if (!kern || !cur || cur.type !== 'image') return
+        const node = this.canvas.elementNode(el.id)
+        // the mask covers the element's box (crop region stretched to it), like the renderer applies it
+        const box = node ? () => { const b = node.getBoundingClientRect(); return { img: b, clip: b, flip: false } } : undefined
+        const r = await kern.open({
+          src: resolveAsset(this.store.doc, cur.src),
+          mask: cur.mask ? resolveAsset(this.store.doc, cur.mask) : undefined,
+          crop: cur.crop,
+          target: node ?? undefined,
+          rect: box,
+          trim: false,
+          theme: document.documentElement.classList.contains('dark') || document.documentElement.dataset.theme === 'dark' ? 'dark' : undefined,
+        })
+        if (!r || !r.changed) return
+        this.mutate(el.id, (e) => {
+          const ie = e as ImageElement
+          // Klonstempel: das Bild selbst hat sich geändert (nachgemalte Stellen) — es ersetzt den gezeigten Ausschnitt
+          if (r.color) { ie.src = internAsset(this.store.doc, r.color); delete ie.crop }
+          ie.mask = internAsset(this.store.doc, r.mask)
+        }, true)
         this.rebuild(true)
       })
       this.host.appendChild(maskBtn)

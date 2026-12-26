@@ -628,6 +628,11 @@ export class SlideCanvas {
    *  underneath the dimmed "outside the frame" area a crop drag produces.
    *  That's very likely what looked like the image not actually changing
    *  scale — it hadn't yet, underneath. */
+  /** The live node of an element on the editing surface (not a thumbnail) — e.g. for the shared cutout tool. */
+  elementNode(elId: string): HTMLElement | null {
+    return this.surface?.querySelector<HTMLElement>(`[data-el-id="${CSS.escape(elId)}"]`) ?? null
+  }
+
   private setNodeHidden(elId: string, hidden: boolean) {
     const node = this.surface?.querySelector<HTMLElement>(`[data-el-id="${CSS.escape(elId)}"]`)
     if (node) node.style.visibility = hidden ? 'hidden' : ''
