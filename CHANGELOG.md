@@ -18,7 +18,9 @@ pre-1.0.
   colour (checkerboard, white, black, green, magenta, own colour; whole image or magnifier) and an optional big
   window. New tools: colour range, magic wand whose tolerance follows a drag, restore brush, keep-inside for box and
   ellipse, auto from edge, invert; feather and edge shift preview live. The result is still the non-destructive
-  `mask`; the module loads on first use.
+  `mask`; the module loads on first use. Also: hard or soft edge, a pen path (straight segments and Bézier
+  handles; keep inside / remove inside / restore inside) and a clone stamp — when it was used, the edited picture
+  replaces the element's `src` (crop dropped, since the picture is already the cropped region).
 
 ## [1.0.16] — 2026-08-03
 

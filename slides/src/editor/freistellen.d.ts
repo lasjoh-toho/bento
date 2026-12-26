@@ -17,9 +17,10 @@ declare global {
         crop?: { x: number; y: number; w: number; h: number }
         rect?: (target: HTMLElement) => { img: Rect; clip: Rect; flip: boolean }
         trim?: boolean
+        clone?: boolean
         title?: string
         theme?: 'light' | 'dark'
-      }): Promise<null | { src: string; ar: number; mask: string; trim: { x: number; y: number; w: number; h: number }; changed: boolean }>
+      }): Promise<null | { src: string; ar: number; mask: string; trim: { x: number; y: number; w: number; h: number }; color: string | null; changed: boolean }>
     }
   }
 }

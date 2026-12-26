@@ -2995,7 +2995,12 @@ export class PropsPanel {
           theme: document.documentElement.classList.contains('dark') || document.documentElement.dataset.theme === 'dark' ? 'dark' : undefined,
         })
         if (!r || !r.changed) return
-        this.mutate(el.id, (e) => { (e as ImageElement).mask = internAsset(this.store.doc, r.mask) }, true)
+        this.mutate(el.id, (e) => {
+          const ie = e as ImageElement
+          // Klonstempel: das Bild selbst hat sich geändert (nachgemalte Stellen) — es ersetzt den gezeigten Ausschnitt
+          if (r.color) { ie.src = internAsset(this.store.doc, r.color); delete ie.crop }
+          ie.mask = internAsset(this.store.doc, r.mask)
+        }, true)
         this.rebuild(true)
       })
       this.host.appendChild(maskBtn)
