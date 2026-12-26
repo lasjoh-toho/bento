@@ -11,7 +11,7 @@ declare global {
       version: string
       open(opt: {
         src: string
-        target?: HTMLElement
+        target?: HTMLElement | (() => HTMLElement | null)
         page?: HTMLElement
         mask?: string
         crop?: { x: number; y: number; w: number; h: number }

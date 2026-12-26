@@ -15,7 +15,8 @@
  *
  *   AgFreistellen.open(opt) → Promise<Ergebnis | null>
  *     src       Bildadresse (gleiche Herkunft oder data:/blob:)
- *     target    das Element, das das Bild im Programm zeigt (img oder Rahmen). Damit wird direkt darauf
+ *     target    das Element, das das Bild im Programm zeigt (img oder Rahmen), oder eine Funktion, die es liefert
+ *               (für Programme, die neu zeichnen). Damit wird direkt darauf
  *               freigestellt; das Element ist solange unsichtbar, die Arbeitsfläche liegt genau darüber.
  *     page      wovon ein Abbild für das große Fenster gemacht wird (Standard: pageOf(target))
  *     mask      vorhandene Maske (weiß/deckend = sichtbar), gleicher Ausschnitt wie das Bild
@@ -220,8 +221,18 @@
       var bd = null; // Abbild der Umgebung fürs Fenster: { c, x, y, w, h, vx, vy, vw, vh }
       var bdTried = false;
       var k = 1;
-      var target = opt.target || null;
+      // target darf auch eine Funktion sein: Programme, die neu zeichnen (Pinnwand), liefern so das aktuelle Element
+      var getTarget = typeof opt.target === 'function' ? opt.target : function () { return opt.target || null; };
+      var target = getTarget() || null;
       var oldVis = target ? target.style.visibility : '';
+      function retarget() {
+        var t = getTarget();
+        if (!t || t === target || !t.isConnected) return;
+        if (target) target.style.visibility = oldVis;
+        target = t;
+        oldVis = t.style.visibility;
+        if (st.mode === 'place') t.style.visibility = 'hidden';
+      }
 
       // --- Gerüst: Werkzeugleiste (oben), Bühne (Fenster) oder Auflage (direkt auf dem Bild), Kontrollrahmen
       var dark = isDark(opt);
@@ -479,6 +490,7 @@
       var last = '';
       function follow() {
         if (st.mode !== 'place' || !target) return;
+        if (!target.isConnected) retarget();
         var pr = opt.rect ? opt.rect(target) : placeRect(target);
         var r = pr.img, c = pr.clip;
         var key = [r.left, r.top, r.width, r.height, c.left, c.top, c.width, c.height, pr.flip].map(function (v) { return typeof v === 'number' ? Math.round(v) : v; }).join(',');
