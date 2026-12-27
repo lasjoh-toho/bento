@@ -1,4 +1,4 @@
-/*! Freistell-Kern 1.0.0 – gemeinsames Freistellen für Collegare, Bento und Pinnwand
+/*! Freistell-Kern 1.1.0 – gemeinsames Freistellen für Collegare, Bento und Pinnwand
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Jo (lasjoh-toho) und die Collegare-Mitwirkenden
  *
@@ -35,7 +35,7 @@
  */
 (function (root) {
   'use strict';
-  if (root.AgFreistellen && root.AgFreistellen.version >= '1.0.0') return;
+  if (root.AgFreistellen && root.AgFreistellen.version >= '1.1.0') return;
 
   var MAX = 1600; // längste Seite der Arbeitskopie
   var OUT_MAX = 4096; // längste Seite des Ergebnisses
@@ -178,6 +178,22 @@
     '.agf-src{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;pointer-events:none;background:linear-gradient(#fff,#fff) center/2px 100% no-repeat,linear-gradient(#fff,#fff) center/100% 2px no-repeat;filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000)}',
     '.agf-path{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}',
     '.agf-err{color:#c62828;padding:6px 12px}',
+    // Seitenleiste (opt.side): direkt auf dem Bild stehen Kontrollrahmen und Einstellungen rechts in der Seitenleiste
+    // des Programms statt als Leiste über dem Menüband (Wunsch Jo, 27. Dezember 2026)
+    '.agf-docked.agf-in-place .agf-box{left:var(--dx);top:var(--dy);width:var(--dw);height:var(--dh);transform:none;max-width:none;border-radius:0;box-shadow:-1px 0 0 var(--l),-6px 0 18px rgba(0,0,0,.12);overflow-y:auto}',
+    '.agf-docked.agf-in-place .agf-bar{flex-wrap:wrap;overflow:visible;padding:8px 10px}',
+    '.agf-docked.agf-in-place .agf-bar strong{width:100%}',
+    '.agf-docked.agf-in-place .agf-grow{display:none}',
+    '.agf-docked.agf-in-place .agf-tools{display:grid;grid-template-columns:1fr 1fr;gap:4px;width:100%;border:0}',
+    '.agf-docked.agf-in-place .agf-tools .agf-b{border:1px solid var(--l)!important;border-radius:7px}',
+    '.agf-docked.agf-in-place .agf-bar2{flex-direction:column;align-items:stretch;gap:8px}',
+    '.agf-docked.agf-in-place .agf-bar2 label{justify-content:space-between}',
+    '.agf-docked.agf-in-place .agf-bar2 label:has(input[type=checkbox]){justify-content:flex-start}',
+    '.agf-docked.agf-in-place .agf-bar2 input[type=range]{flex:1;width:auto;min-width:0}',
+    '.agf-docked.agf-in-place .agf-bar2 .agf-inline{flex-wrap:wrap}',
+    '.agf-docked.agf-in-place .agf-chk{position:relative;left:auto!important;top:auto!important;right:auto;bottom:auto;width:auto;min-height:0;border-radius:0;box-shadow:none;border-bottom:1px solid var(--l);resize:vertical;flex:none}',
+    '.agf-docked.agf-in-place .agf-chk-head{cursor:default}',
+    '.agf-docked.agf-in-place .agf-chk-head .agf-x,.agf-docked.agf-in-place .agf-only-place.agf-b{display:none}',
     '.agf-wait{margin:auto;color:var(--m)}',
   ].join('\n');
   function ensureCss() {
@@ -254,7 +270,7 @@
       shell.appendChild(catcher);
       shell.appendChild(box);
       var toolBtns = {};
-      var toolSeg = h('div', { class: 'agf-seg', role: 'group', 'aria-label': 'Werkzeug' }, TOOLS.filter(function (t) { return t[0] !== 'clone' || opt.clone !== false; }).map(function (t) {
+      var toolSeg = h('div', { class: 'agf-seg agf-tools', role: 'group', 'aria-label': 'Werkzeug' }, TOOLS.filter(function (t) { return t[0] !== 'clone' || opt.clone !== false; }).map(function (t) {
         var b = h('button', { class: 'agf-b', type: 'button', title: t[2], onclick: function () { st.tool = t[0]; st.mark = null; if (t[0] !== 'path') { st.path = null; drawPath(); } sync(); } }, [t[1]]);
         toolBtns[t[0]] = b;
         return b;
@@ -370,7 +386,7 @@
       (function dragPanel() {
         var d = null;
         chkHead.addEventListener('pointerdown', function (e) {
-          if (e.target.closest('button')) return;
+          if (e.target.closest('button') || shell.classList.contains('agf-docked')) return;
           var r = chk.getBoundingClientRect();
           d = { dx: e.clientX - r.left, dy: e.clientY - r.top };
           chkHead.setPointerCapture(e.pointerId);
@@ -384,7 +400,26 @@
         chkHead.addEventListener('pointerup', function () { d = null; });
       })();
       shell.appendChild(place);
-      shell.appendChild(chk);
+      // opt.side(): Rechteck der Seitenleiste (oder null); dann steht der Kontrollrahmen oben in der Seitenleiste und
+      // die Einstellungen darunter
+      var sideRect = typeof opt.side === 'function' ? opt.side : null;
+      var lastSide = '';
+      function dock() {
+        var r = sideRect && st.mode === 'place' ? sideRect() : null;
+        shell.classList.toggle('agf-docked', !!r);
+        if (!r) return;
+        var key = [r.left, r.top, r.width, r.height].map(Math.round).join(',');
+        if (key === lastSide) return;
+        lastSide = key;
+        shell.style.setProperty('--dx', r.left + 'px');
+        shell.style.setProperty('--dy', r.top + 'px');
+        shell.style.setProperty('--dw', r.width + 'px');
+        shell.style.setProperty('--dh', r.height + 'px');
+      }
+      if (sideRect) {
+        box.insertBefore(chk, box.firstChild);
+        dock();
+      } else shell.appendChild(chk);
       document.body.appendChild(shell);
 
       function err(msg) { errBox.textContent = msg; errBox.style.display = msg ? '' : 'none'; }
@@ -519,6 +554,7 @@
       /** direkt auf dem Bild: die Auflage folgt dem Bild, wenn das Programm scrollt oder zoomt */
       var last = '';
       function follow() {
+        if (sideRect) dock();
         if (st.mode !== 'place' || !target) return;
         if (!target.isConnected) retarget();
         var pr = opt.rect ? opt.rect(target) : placeRect(target);
@@ -1138,5 +1174,5 @@
     }).catch(function () { return null; });
   }
 
-  root.AgFreistellen = { version: '1.0.0', open: open, backdropFrom: backdropFrom, pageOf: pageOf };
+  root.AgFreistellen = { version: '1.1.0', open: open, backdropFrom: backdropFrom, pageOf: pageOf };
 })(typeof window !== 'undefined' ? window : this);

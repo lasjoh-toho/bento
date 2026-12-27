@@ -20,6 +20,8 @@ declare global {
         clone?: boolean
         title?: string
         theme?: 'light' | 'dark'
+        /** Seitenleiste: Kontrollrahmen und Einstellungen dort statt als Leiste oben (Kern 1.1.0) */
+        side?: () => Rect | null
       }): Promise<null | { src: string; ar: number; mask: string; trim: { x: number; y: number; w: number; h: number }; color: string | null; changed: boolean }>
     }
   }
