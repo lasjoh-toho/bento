@@ -1718,3 +1718,24 @@ Asked by the Collegare host's teacher (Jo):
   (`rekeyForward`), so re-pairing B with A keeps B's pair with C.
 - **Long-read back button at top centre.** It sat under `.bento-fs-btn`
   (top right, higher z-index) in every host, mod_bento included.
+
+## 2027-01-01 — Image filters (shared Bildfilter-Kern)
+
+Asked by the Collegare host's teacher (Jo): the layout editor's filters in
+slides too. `editor/bildfilter.js` is a COPY of Collegare's
+`client/public/bildfilter/bildfilter.js` (MIT, same rules as freistellen.js:
+never edit the copy, `scripts/bildfilter-verteilen.sh` there distributes it).
+
+- **Baked, not rendered.** `ImageElement.filter` holds the settings (the
+  Collegare layout format), the filtered picture is written into `src`, the
+  unfiltered original into `filterOrig`. Every renderer and every old shell
+  keeps showing `src`; no render-path change. Crop (fractions) and mask (same
+  aspect ratio) stay valid. Additive fields.
+- `filterOrig` is a live asset ref: `findUsedAssetAndFontKeys`, the clipboard
+  (now also `mask`), the Medien lightbox and `validate` know it.
+- Anything that replaces the picture itself drops `filter`/`filterOrig`:
+  replacing the image, "dauerhaft machen" (bake), and the clone stamp of
+  Freistellen (its result already carries the filter).
+- Named `filter`, because `fx` is the presentation effect on ElementBase.
+- Entry point for a context menu: `editor.openImageFilter(id?)`,
+  `window.bento.openImageFilter(id?)` and `window.bento.imageFilterOf(id)`.

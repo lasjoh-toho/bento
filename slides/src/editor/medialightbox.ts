@@ -94,7 +94,7 @@ export function slidesUsing(doc: BentoDoc, key: string): number[] {
     if (!s.stateOf) pageOf.set(s.id, ++page)
     const n = s.stateOf ? pageOf.get(s.stateOf) ?? page : page
     const hit = s.elements.some((el) =>
-      (el.type === 'image' && (el.src === ref || el.mask === ref)) ||
+      (el.type === 'image' && (el.src === ref || el.mask === ref || el.filterOrig === ref)) ||
       (el.type === 'media' && (el.src === ref || el.poster === ref)) ||
       (el.type === 'svg' && el.asset === key) ||
       (el.type === 'chart' && JSON.stringify(el.option).includes(ref)))

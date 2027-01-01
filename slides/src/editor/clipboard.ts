@@ -29,6 +29,8 @@ function assetKeysOf(els: SlideElement[]): Set<string> {
   for (const el of els) {
     // image AND media: both embed through doc.assets, so both can carry a ref
     if ((el.type === 'image' || el.type === 'media') && typeof el.src === 'string' && el.src.startsWith('asset:')) keys.add(el.src.slice(6))
+    // cutout mask and the unfiltered original ride along too, or a pasted copy loses them
+    if (el.type === 'image') for (const r of [el.mask, el.filterOrig]) if (typeof r === 'string' && r.startsWith('asset:')) keys.add(r.slice(6))
     const a = (el as { asset?: string }).asset
     if (typeof a === 'string') keys.add(a) // svg elements reference an asset key
   }
@@ -107,6 +109,10 @@ function rewriteRefs(els: SlideElement[], remap: Map<string, string>) {
   for (const el of els) {
     if ((el.type === 'image' || el.type === 'media') && typeof el.src === 'string' && el.src.startsWith('asset:')) {
       const k = el.src.slice(6); if (remap.has(k)) el.src = 'asset:' + remap.get(k)
+    }
+    if (el.type === 'image') {
+      if (el.mask?.startsWith('asset:') && remap.has(el.mask.slice(6))) el.mask = 'asset:' + remap.get(el.mask.slice(6))
+      if (el.filterOrig?.startsWith('asset:') && remap.has(el.filterOrig.slice(6))) el.filterOrig = 'asset:' + remap.get(el.filterOrig.slice(6))
     }
     const a = (el as { asset?: string }).asset
     if (typeof a === 'string' && remap.has(a)) (el as { asset?: string }).asset = remap.get(a)
