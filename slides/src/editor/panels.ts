@@ -381,6 +381,22 @@ export class PropsPanel {
     this.rebuild(true)
   }
 
+  /** Kontextmenü „Zu den Einstellungen“: show, open and scroll to one section,
+   *  also when the ribbon tab's focus has hidden it. */
+  revealSection(title: string) {
+    const h = [...this.host.querySelectorAll<HTMLElement>(':scope > .ed-section')].find((x) => x.textContent === t(title))
+    if (!h) return false
+    const body = h.nextElementSibling as HTMLElement | null
+    h.style.display = ''
+    delete h.dataset.focusHidden
+    h.classList.remove('closed')
+    if (body?.classList.contains('ed-section-body')) body.style.display = ''
+    h.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    h.classList.add('ed-sec-flash')
+    setTimeout(() => h.classList.remove('ed-sec-flash'), 1200)
+    return true
+  }
+
   /** Animations tab: everything that moves on this slide, in show order. */
   private buildAnimSteps() {
     const slide = this.store.slide

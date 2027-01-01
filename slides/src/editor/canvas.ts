@@ -398,6 +398,51 @@ export class SlideCanvas {
     this.scroller.scrollTop = (this.scroller.scrollHeight - this.scroller.clientHeight) / 2
   }
 
+  /** current zoom factor on top of fit-to-window (1 = fitted) */
+  get zoomFactor() { return this.zoom }
+
+  /** Slide coordinates of a client point (for the context menu). */
+  slidePointAt(clientX: number, clientY: number) {
+    const r = this.scaleHost.getBoundingClientRect()
+    return { x: (clientX - r.left) / this.scale, y: (clientY - r.top) / this.scale, inside: clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom }
+  }
+
+  /** Topmost visible element under a client point, grown to its group. */
+  pickAt(clientX: number, clientY: number): string[] {
+    const p = this.slidePointAt(clientX, clientY)
+    const els = this.store.slide.elements
+    for (let i = els.length - 1; i >= 0; i--) {
+      const el = els[i]
+      if (p.x < el.x || p.x > el.x + el.w || p.y < el.y || p.y > el.y + el.h) continue
+      const node = this.scaleHost.querySelector<HTMLElement>(`[data-el-id="${CSS.escape(el.id)}"]`)
+      if (!node || node.style.display === 'none') continue // hidden hover set
+      return this.expandGroups([el.id])
+    }
+    return []
+  }
+
+  /** Auf Objekt zoomen: the element box fills most of the view, centred. */
+  zoomToElements(ids: string[]) {
+    const els = this.store.slide.elements.filter((e) => ids.includes(e.id))
+    if (!els.length || !this.fitScale) return
+    const x0 = Math.min(...els.map((e) => e.x)), y0 = Math.min(...els.map((e) => e.y))
+    const x1 = Math.max(...els.map((e) => e.x + e.w)), y1 = Math.max(...els.map((e) => e.y + e.h))
+    const availW = this.scroller.clientWidth - 64
+    const availH = this.scroller.clientHeight - 64
+    const k = Math.min((availW * 0.85) / Math.max(x1 - x0, 1), (availH * 0.85) / Math.max(y1 - y0, 1))
+    this.zoom = Math.min(Math.max(k / this.fitScale, 0.5), 8)
+    this.relayout()
+    const sr = this.scroller.getBoundingClientRect()
+    const hr = this.scaleHost.getBoundingClientRect()
+    const cx = hr.left - sr.left + this.scroller.scrollLeft + ((x0 + x1) / 2) * this.scale
+    const cy = hr.top - sr.top + this.scroller.scrollTop + ((y0 + y1) / 2) * this.scale
+    this.scroller.scrollLeft = cx - this.scroller.clientWidth / 2
+    this.scroller.scrollTop = cy - this.scroller.clientHeight / 2
+  }
+
+  /** the scrolling canvas area (for the editor's context menu) */
+  get viewport(): HTMLElement { return this.scroller }
+
   zoomIn() { this.setZoom(this.zoom * 1.25) }
   zoomOut() { this.setZoom(this.zoom / 1.25) }
   zoomReset() { this.setZoom(1) }

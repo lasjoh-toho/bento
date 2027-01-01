@@ -31,9 +31,10 @@ import { Ribbon, ribbonPreferred, setRibbonPreferred, type RibbonHost } from './
 import { playlistConfig } from './playlist'
 import { addVersion, clearRecovery, clearVersions, docContentKey, getRecovery, listVersions, pruneOld, putRecovery, type Snapshot } from '../autosave'
 import { insertElements, insertSlides, parseClip, parseHtmlPaste, parseSpreadsheetPaste, serializeElements, serializeSlides } from './clipboard'
-import { openSpeakerWindow, speakerIdleBody } from '../screens'
+import { isMacOS, openSpeakerWindow, speakerIdleBody } from '../screens'
 import { borderPoint, boxCenter, lineEndpoints, setLineEndpoints, sideMidpoint } from './lineedit'
 import { ICONS } from '../icons'
+import { openContextMenu, type CtxEntry } from './contextmenu'
 import { t, setLocale, locale, localeChoices, LOCALE_CHOICES, applyDirection, isRtl } from '../i18n'
 import { availablePacks, fetchPack, markFileSaved, packCoverage, packsInFile, stageForFile, unstageFromFile } from '../packs'
 import { injectFonts } from '../fonts'
@@ -135,6 +136,7 @@ export class Editor {
     })
     this.wireAutosave()
     this.wirePaste()
+    this.wireContextMenu()
     store.on('doc', () => this.syncLinkedCharts())
     store.on('doc', () => this.syncConnectors())
     document.addEventListener('bento:apply-layout', ((ev: CustomEvent) => {
@@ -3785,15 +3787,12 @@ export class Editor {
         return
       }
       if (mod && ev.key.toLowerCase() === 'c') {
-        // Copy to BOTH the in-app clipboard (fast, same session) and the system
-        // clipboard as a Bento payload (works across decks/tabs). Elements when
-        // any are selected; otherwise the current slide.
-        if (this.store.selection.length) {
-          void navigator.clipboard?.writeText?.(serializeElements(this.store.selectedElements, this.store.doc)).catch(() => {})
-        } else {
-          void navigator.clipboard?.writeText?.(serializeSlides([this.store.slide], this.store.doc)).catch(() => {})
-          this.toast(t('Slide copied — ⌘V in any deck to paste it'))
-        }
+        this.copySelection()
+        return
+      }
+      if (mod && ev.key.toLowerCase() === 'x' && this.store.selection.length) {
+        ev.preventDefault()
+        this.cutSelection()
         return
       }
       // ⌘V is handled by the document 'paste' listener (wirePaste) so it can
@@ -3874,6 +3873,164 @@ export class Editor {
     const clones = els.map((el) => cloneElement(el))
     this.store.commit(() => this.store.slide.elements.push(...clones))
     this.store.select(clones.map((c) => c.id))
+  }
+
+  /** the last payload this editor copied — for menu paste when reading the system clipboard is refused */
+  private lastCopied = ''
+
+  /** Copy to the system clipboard as a Bento payload (works across decks/tabs).
+   *  Elements when any are selected; otherwise the current slide. */
+  private copySelection() {
+    const slide = !this.store.selection.length
+    const text = slide ? serializeSlides([this.store.slide], this.store.doc) : serializeElements(this.store.selectedElements, this.store.doc)
+    this.lastCopied = text
+    void navigator.clipboard?.writeText?.(text).catch(() => {})
+    if (slide) this.toast(t('Slide copied — ⌘V in any deck to paste it'))
+  }
+
+  private cutSelection() {
+    const els = this.store.selectedElements
+    if (!els.length) return
+    this.copySelection()
+    const ids = new Set(els.map((e) => e.id))
+    this.store.commit(() => {
+      this.store.slide.elements = this.store.slide.elements.filter((e) => !ids.has(e.id))
+    })
+    this.store.select([])
+  }
+
+  /** Einfügen from the context menu: no paste event there, so read the clipboard ourselves. */
+  private async pasteFromMenu() {
+    let text = ''
+    try {
+      const items = await navigator.clipboard?.read?.()
+      for (const it of items ?? []) {
+        const img = it.types.find((ty) => ty.startsWith('image/'))
+        if (img && !it.types.includes('text/plain')) {
+          const blob = await it.getType(img)
+          this.pasteImageFile(new File([blob], 'bild', { type: img }))
+          return
+        }
+        if (it.types.includes('text/plain')) text = await (await it.getType('text/plain')).text()
+      }
+    } catch {
+      try { text = (await navigator.clipboard?.readText?.()) ?? '' } catch { text = '' }
+    }
+    if (!text) text = this.lastCopied
+    if (!text.trim()) { this.toast(t('Nothing to paste — use ⌘V')); return }
+    this.pasteText(text)
+  }
+
+  /** a Bento payload or plain text, as the paste listener handles them */
+  private pasteText(text: string): boolean {
+    const clip = parseClip(text)
+    if (clip?.kind === 'elements') {
+      let added: SlideElement[] = []
+      this.store.commit(() => { added = insertElements(clip, this.store.doc, this.store.slide) })
+      if (clip.fonts?.length) injectFonts(this.store.doc)
+      this.store.select(added.map((e) => e.id))
+      this.toast(added.length === 1 ? t('Pasted 1 item') : t('Pasted {n} items', { n: added.length }))
+      return true
+    }
+    if (clip?.kind === 'slides') {
+      const at = this.store.currentIndex + 1
+      let made: Slide[] = []
+      this.store.commit(() => { made = insertSlides(clip, this.store.doc, at) }, 'slides')
+      if (clip.fonts?.length) injectFonts(this.store.doc)
+      this.rebuildSidebar()
+      this.store.goTo(at)
+      this.toast(made.length === 1 ? t('Pasted 1 slide') : t('Pasted {n} slides', { n: made.length }))
+      return true
+    }
+    if (!text.trim()) return false
+    const esc = text.trim().slice(0, 4000).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>')
+    const { width } = this.store.doc.size
+    const el = defaultText({ html: esc, color: readableInk(this.store.slide.background), x: Math.round(width / 2 - 300), y: 260, w: 600 })
+    this.store.commit(() => this.store.slide.elements.push(el))
+    this.store.select([el.id])
+    this.toast(t('Text pasted'))
+    return true
+  }
+
+  /** Effects that change how an element looks — listed in the context menu. */
+  private appliedEffects(el: SlideElement): string[] {
+    const out: string[] = []
+    const shadows = Array.isArray(el.shadow) ? el.shadow : el.shadow ? [el.shadow] : []
+    if (shadows.length) out.push(shadows.length > 1 ? `${t('Shadow')} ×${shadows.length}` : t('Shadow'))
+    if (el.blur) out.push(`${t('Blur')} ${el.blur} px`)
+    if (el.backdropFilter) out.push(`${t('Backdrop')} ${el.backdropFilter} px`)
+    if (el.blend && el.blend !== 'normal') out.push(`${t('Blend')}: ${el.blend}`)
+    if (el.opacity != null && el.opacity < 1) out.push(`${t('Opacity')} ${Math.round(el.opacity * 100)} %`)
+    return out
+  }
+
+  /** open the format pane at one of its sections */
+  private openSettings(section: string) {
+    if (this.props.classList.contains('ed-collapsed')) this.togglePanel('right')
+    requestAnimationFrame(() => this.panel.revealSection(section))
+  }
+
+  private wireContextMenu() {
+    const vp = this.canvas.viewport
+    vp.addEventListener('contextmenu', (ev: MouseEvent) => {
+      if (this.presenting || this.store.readOnly) return
+      if (this.canvas.isPathEditing || this.canvas.isDrawing) return
+      const target = ev.target as HTMLElement
+      // text being edited keeps the browser's own menu (spelling, copy of the marked words)
+      if (target.closest('[contenteditable="true"], input, textarea')) return
+      ev.preventDefault()
+      const hit = this.canvas.pickAt(ev.clientX, ev.clientY)
+      if (hit.length && !hit.every((id) => this.store.selection.includes(id))) this.store.select(hit)
+      if (!hit.length) this.store.select([])
+      openContextMenu(this.contextEntries(), ev.clientX, ev.clientY)
+    })
+  }
+
+  private contextEntries(): CtxEntry[] {
+    const els = this.store.selectedElements
+    const de = locale().startsWith('de')
+    const mk = isMacOS() ? '⌘' : de ? 'Strg+' : 'Ctrl+'
+    const del = isMacOS() ? '⌫' : de ? 'Entf' : 'Del'
+    const out: CtxEntry[] = []
+    const has = els.length > 0
+    out.push(
+      { label: has ? t('Copy') : t('Copy slide'), icon: ICONS.copy, keys: `${mk}C`, onClick: () => this.copySelection() },
+      { label: t('Cut'), icon: ICONS.cut, keys: `${mk}X`, disabled: !has, onClick: () => this.cutSelection() },
+      { label: t('Paste'), icon: ICONS.paste, keys: `${mk}V`, onClick: () => { void this.pasteFromMenu() } },
+    )
+    if (has) {
+      const grouped = els.some((e) => e.groupId)
+      out.push(
+        { sep: true },
+        { label: t('Duplicate'), icon: ICONS.copy, keys: `${mk}D`, onClick: () => this.duplicateSelection() },
+        { label: t('Bring to front'), icon: ICONS.front, onClick: () => this.panel.reorder(els, 'front') },
+        { label: t('Send to back'), icon: ICONS.back, onClick: () => this.panel.reorder(els, 'back') },
+      )
+      if (els.length > 1 && !(grouped && new Set(els.map((e) => e.groupId)).size === 1)) out.push({ label: t('Group'), icon: ICONS.shapes, keys: `${mk}G`, onClick: () => this.panel.group(els) })
+      if (grouped) out.push({ label: t('Ungroup'), icon: ICONS.shapes, keys: `⇧${mk}G`, onClick: () => this.panel.ungroup(els) })
+      out.push(
+        { label: t('Zoom to object'), icon: ICONS.zoom, onClick: () => this.canvas.zoomToElements(els.map((e) => e.id)) },
+      )
+      if (this.canvas.zoomFactor !== 1) out.push({ label: t('Reset zoom'), icon: ICONS.zoom, onClick: () => this.canvas.zoomReset() })
+      out.push({ label: t('Delete'), icon: ICONS.trash, keys: del, onClick: () => this.panel.deleteEls(els) })
+      const fx = els.length === 1 ? this.appliedEffects(els[0]) : []
+      if (fx.length) {
+        out.push({ sep: true }, { head: t('Effects') })
+        for (const f of fx) out.push({ note: f })
+        out.push({ label: t('Open settings'), icon: ICONS.sliders, onClick: () => this.openSettings('Effects') })
+      } else {
+        out.push({ sep: true }, { label: t('Format…'), icon: ICONS.sliders, onClick: () => this.openSettings('Effects') })
+      }
+    } else {
+      out.push(
+        { sep: true },
+        { label: t('Duplicate slide'), icon: ICONS.copy, onClick: () => this.duplicateSlide(this.store.currentIndex) },
+        { label: t('Delete slide'), icon: ICONS.trash, onClick: () => this.deleteSlide(this.store.currentIndex) },
+      )
+      if (this.canvas.zoomFactor !== 1) out.push({ label: t('Reset zoom'), icon: ICONS.zoom, onClick: () => this.canvas.zoomReset() })
+      out.push({ label: t('Slide settings'), icon: ICONS.sliders, onClick: () => this.openSettings('Slide') })
+    }
+    return out
   }
 
   // --- toast ------------------------------------------------------------------
