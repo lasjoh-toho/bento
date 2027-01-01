@@ -27,6 +27,7 @@ import { adoptFileHandle, canWriteInPlace, currentFileName, downloadFile, fileBa
 import { moodleConfig, saveToMoodle, imageDownscaleParams } from './moodle'
 import { HostConflictError, hostConfig, onHostMessage, postToHost, saveToHost, type HostInsertKind } from './host'
 import { colibre } from './colibre'
+import { caretAt, droppedHtml, droppedTextFrom, mayHoldText, type DroppedText } from './textdrop'
 import { WEB_IMAGE_MAX, fetchWebImage, isOwnOrigin, lookUpCitation, mayHoldWebImages, webImagesAllowed, webImagesFrom, type WebImage } from './webimage'
 import { Ribbon, ribbonPreferred, setRibbonPreferred, type RibbonHost } from './ribbon'
 import { playlistConfig } from './playlist'
@@ -2763,6 +2764,7 @@ export class Editor {
     // A dropped .bento.html OPENS as a deck (and adopts a writable handle);
     // anything else falls through to the existing image/media drop behaviour.
     document.addEventListener('dragover', (ev: DragEvent) => {
+      if (!this.presenting && !this.store.readOnly && mayHoldText(ev.dataTransfer)) { ev.preventDefault(); this.dragTextOver(ev); return }
       if ([...(ev.dataTransfer?.items ?? [])].some((i) => i.kind === 'file') || (!this.presenting && mayHoldWebImages(ev.dataTransfer))) ev.preventDefault()
     })
     document.addEventListener('drop', (ev: DragEvent) => { void this.handleDrop(ev) })
@@ -3286,6 +3288,13 @@ export class Editor {
    *  tab to the dropped file instead of doing anything useful with it. */
   private async handleDrop(ev: DragEvent) {
     if (await this.openDroppedDeck(ev)) return
+    // Text or a link from the host (a Collegare note): at the caret of a text box, or as a new text box
+    const dropped = ev.dataTransfer && !this.presenting && !this.store.readOnly ? droppedTextFrom(ev.dataTransfer) : null
+    if (dropped) {
+      ev.preventDefault()
+      this.insertDroppedText(dropped, ev.clientX, ev.clientY)
+      return
+    }
     // An image dragged from another tab (or from the host's own sources list):
     // fetched through the host's proxy when CORS blocks it, cited automatically.
     const dt = ev.dataTransfer
@@ -3307,6 +3316,60 @@ export class Editor {
     // navigate away and silently lose an unsaved deck over a random
     // dropped file is worse than a drop that visibly does nothing.
     if ((ev.dataTransfer?.files?.length ?? 0) > 0) ev.preventDefault()
+  }
+
+  /** text box under the pointer during a text drag, and since when */
+  private textDrag: { node: HTMLElement | null; since: number } = { node: null, since: 0 }
+
+  /** Hovering a text box for a moment opens it for editing; the caret then follows the pointer. */
+  private dragTextOver(ev: DragEvent) {
+    const hit = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest<HTMLElement>('.ed-stage-scale [data-el-id]') ?? null
+    const isText = !!hit && !!hit.querySelector('.bento-text-inner') && this.store.element(hit.dataset.elId ?? '')?.type === 'text'
+    if (!isText) { this.textDrag = { node: null, since: 0 }; return }
+    if (this.textDrag.node !== hit) { this.textDrag = { node: hit, since: Date.now() }; return }
+    if (this.canvas.editingNode !== hit) {
+      if (Date.now() - this.textDrag.since < 700) return
+      this.canvas.startTextEdit(hit!)
+    }
+    const r = caretAt(ev.clientX, ev.clientY)
+    if (r && hit!.contains(r.startContainer)) {
+      const sel = document.getSelection()
+      sel?.removeAllRanges()
+      sel?.addRange(r)
+    }
+  }
+
+  private insertDroppedText(p: DroppedText, x: number, y: number) {
+    this.textDrag = { node: null, since: 0 }
+    const html = droppedHtml(p)
+    if (!html) return
+    const node = this.canvas.editingNode
+    const under = document.elementFromPoint(x, y)
+    if (node && under && node.contains(under)) {
+      const r = caretAt(x, y)
+      const sel = document.getSelection()
+      if (r && node.contains(r.startContainer)) { sel?.removeAllRanges(); sel?.addRange(r) }
+      document.execCommand('insertHTML', false, html)
+      const id = node.dataset.elId ?? ''
+      this.canvas.commitTextEdit()
+      // the passage keeps its origin: the box takes the citation unless it already has one
+      if (p.citation) {
+        const el = this.store.element(id)
+        if (el?.type === 'text' && !el.citation) this.store.commit(() => { (this.store.element(id) as typeof el).citation = p.citation })
+      }
+      this.toast(t('Text pasted'))
+      return
+    }
+    const { width, height } = this.store.doc.size
+    const pt = this.canvas.slidePointAt(x, y)
+    const w = 600
+    const px = pt.inside ? Math.round(Math.max(0, Math.min(width - w, pt.x - w / 2))) : Math.round(width / 2 - w / 2)
+    const py = pt.inside ? Math.round(Math.max(0, Math.min(height - 80, pt.y - 30))) : 260
+    const el = defaultText({ html, color: readableInk(this.store.slide.background), x: px, y: py, w })
+    if (p.citation) el.citation = p.citation
+    this.store.commit(() => this.store.slide.elements.push(el))
+    this.store.select([el.id])
+    this.toast(t('Text pasted'))
   }
 
   private async openDroppedDeck(ev: DragEvent): Promise<boolean> {

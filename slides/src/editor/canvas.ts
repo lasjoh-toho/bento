@@ -402,6 +402,9 @@ export class SlideCanvas {
   get zoomFactor() { return this.zoom }
 
   /** Slide coordinates of a client point (for the context menu). */
+  /** the text box being edited right now (for drops from the host) */
+  get editingNode(): HTMLElement | null { return this.editingCell ? null : this.editing }
+
   slidePointAt(clientX: number, clientY: number) {
     const r = this.scaleHost.getBoundingClientRect()
     return { x: (clientX - r.left) / this.scale, y: (clientY - r.top) / this.scale, inside: clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom }
