@@ -15,6 +15,7 @@
  *     fx      Einstellungen wie im Layout-Editor ({ mode: 'gray' | 'poster' | … , thresh, cell, … })
  *     max     längste Seite des Ergebnisses (Standard 1600)
  *     format  'png' (Standard) oder 'auto': JPEG, wenn nichts durchsichtig ist (kleinere Dateien zum Speichern)
+ *   AgBildfilter.render(bildOderCanvas, fx, max) → Canvas   dasselbe synchron (max fehlt: gleiche Größe)
  *   AgBildfilter.active(fx) → true, wenn fx etwas verändert
  *   AgBildfilter.describe(fx) → kurzer Name der Einstellung („Dither: Streuung, Helligkeit +20“) oder ''
  *   AgBildfilter.open(opt) → Promise<{ fx, src } | null>   Einstellungen in der Seitenleiste
@@ -183,12 +184,14 @@
   }
 
   function render(img, fx, max) {
-    var k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-    var W = Math.max(1, Math.round(img.naturalWidth * k)), H = Math.max(1, Math.round(img.naturalHeight * k));
+    var nw = img.naturalWidth || img.width, nh = img.naturalHeight || img.height;
+    max = max || Math.max(nw, nh);
+    var k = Math.min(1, max / Math.max(nw, nh));
+    var W = Math.max(1, Math.round(nw * k)), H = Math.max(1, Math.round(nh * k));
     var c = canvas(W, H);
     var g = c.getContext('2d', { willReadFrequently: true });
     // Rastergröße und Weichzeichnen beziehen sich auf die Arbeitskopie (1600 Punkte) wie im Layout-Editor
-    var rel = Math.max(W, H) / Math.min(WORK, Math.max(img.naturalWidth, img.naturalHeight));
+    var rel = Math.max(W, H) / Math.min(WORK, Math.max(nw, nh));
     var blur = fx.blur ? 'blur(' + ((fx.blur * Math.max(W, H)) / 1000).toFixed(2) + 'px)' : '';
     g.filter = ('brightness(' + (100 + (fx.bright || 0)) + '%) contrast(' + (100 + (fx.contrast || 0)) + '%) ' + blur).trim();
     g.drawImage(img, 0, 0, W, H);
@@ -647,5 +650,8 @@
     });
   }
 
-  root.AgBildfilter = { version: '1.0.0', apply: apply, active: active, describe: describe, open: open, groups: GROUPS, labels: LABEL };
+  // Synchron für Rechenketten, die schon ein Canvas haben (Pinnwand): gleiche Größe wie die Quelle, wenn max fehlt
+  function renderSync(source, fx, max) { return render(source, fx || { mode: 'none' }, max); }
+
+  root.AgBildfilter = { version: '1.0.0', apply: apply, render: renderSync, active: active, describe: describe, open: open, groups: GROUPS, labels: LABEL };
 })(typeof window !== 'undefined' ? window : this);
