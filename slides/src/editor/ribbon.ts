@@ -22,6 +22,7 @@ import { openMorphView } from './morphview'
 import { lsGet, lsSet } from '../../../kernel/src/storage.ts'
 import { assetEntries, openMediaLightbox } from './medialightbox'
 import { colibre } from './colibre'
+import { hostConfig } from './host'
 
 /**
  * LibreOffice command (Colibre icon, CC0) for each ribbon entry, keyed by its English label — or tooltip for
@@ -126,6 +127,8 @@ export interface FileActions {
   canImport?: boolean
 }
 
+/** hosted in Collegare the fold state is Collegare's own key, shared by all its ribbons (same origin) */
+const FOLD_KEY = hostConfig ? 'cg-band-zu' : 'bento-ribbon-folded'
 const RIBBON_KEY = 'bento-ribbon'
 const TAB_KEY = 'bento-ribbon-tab'
 
@@ -184,7 +187,15 @@ export class Ribbon {
     this.tab = saved && TABS.some(([k]) => k === saved) && saved !== 'file' ? saved : 'home'
     this.renderTabs()
     this.renderBody()
-    if (lsGet('bento-ribbon-folded') === '1') this.root.classList.add('ed-ribbon-folded')
+    if (lsGet(FOLD_KEY) === '1') this.root.classList.add('ed-ribbon-folded')
+    // Collegare: the coloured band above the frame folds the ribbon, same as in every other Collegare tool
+    if (hostConfig) {
+      window.addEventListener('message', (ev) => {
+        if (ev.origin !== location.origin || ev.source !== window.parent) return
+        const d = ev.data
+        if (d && d.type === 'collegare:band') this.setFolded(typeof d.folded === 'boolean' ? d.folded : !this.folded)
+      })
+    }
     queueMicrotask(() => this.host.tabChanged?.(this.tab))
     const store = host.store
     store.on('selection', () => this.refresh())
@@ -227,7 +238,7 @@ export class Ribbon {
         if (key === this.tab) return this.setFolded(!this.folded)
         this.tab = key
         lsSet(TAB_KEY, key)
-        this.setFolded(false)
+        // folded stays folded: the body shows while the pointer is on the tab row
         this.renderTabs()
         this.renderBody()
         this.host.tabChanged?.(key)
@@ -245,7 +256,7 @@ export class Ribbon {
   }
   setFolded(on: boolean) {
     this.root.classList.toggle('ed-ribbon-folded', on)
-    lsSet('bento-ribbon-folded', on ? '1' : '0')
+    lsSet(FOLD_KEY, on ? '1' : '0')
   }
 
   private renderBody() {

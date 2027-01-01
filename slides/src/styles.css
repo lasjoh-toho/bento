@@ -3879,7 +3879,16 @@ body.ed-has-ribbon .ed-topbar .ed-insert { display: none; }
 /* hosted with ribbon: the topbar is gone entirely */
 body.ed-ribbon-only .ed-topbar { display: none; }
 /* folded: only the tab row (click the active tab again) */
-.ed-ribbon-folded .ed-ribbon-body { display: none; }
+/* folded: only the tab row (click the active tab again, or in Collegare the coloured band); the body floats over the
+   slide while the pointer is on the tab row or on the body itself, without moving the page */
+.ed-ribbon-folded .ed-ribbon-body {
+  position: absolute; left: 0; right: 0; top: 100%; z-index: 30;
+  border-bottom: 1px solid var(--line); box-shadow: 0 10px 24px rgba(0, 0, 0, .16);
+  visibility: hidden; opacity: 0; transition: opacity .12s, visibility 0s linear .3s;
+}
+.ed-ribbon-folded:has(.ed-ribbon-tablist:hover) .ed-ribbon-body,
+.ed-ribbon-folded .ed-ribbon-body:hover,
+.ed-ribbon-folded:has(> .ed-rmenu) .ed-ribbon-body { visibility: visible; opacity: 1; transition-delay: 0s; }
 .ed-ribbon-tab {
   font: inherit;
   font-size: 13px;
