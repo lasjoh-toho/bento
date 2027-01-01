@@ -3008,6 +3008,17 @@ export class PropsPanel {
           target: node ?? undefined,
           rect: box,
           trim: false,
+          // tools + settings sit in the properties panel on the right, never over the topbar (Jo, 2026-12-27);
+          // with the panel collapsed they take a strip at the right edge of the canvas
+          side: () => {
+            const props = document.querySelector<HTMLElement>('.ed-props')
+            const pr = props && !props.classList.contains('ed-collapsed') ? props.getBoundingClientRect() : null
+            if (pr && pr.width > 160) return { left: pr.left, top: pr.top, width: pr.width, height: pr.height }
+            const sc = document.querySelector<HTMLElement>('.ed-scroll')?.getBoundingClientRect()
+            if (!sc) return null
+            const w = Math.min(300, sc.width / 3)
+            return { left: sc.right - w, top: sc.top, width: w, height: sc.height }
+          },
           theme: document.documentElement.classList.contains('dark') || document.documentElement.dataset.theme === 'dark' ? 'dark' : undefined,
         })
         if (!r || !r.changed) return
