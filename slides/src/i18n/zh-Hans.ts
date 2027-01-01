@@ -914,4 +914,17 @@ export const zhHans: Catalog = {
   "{n} of {all} images inserted — the others could not be fetched.": "已插入 {all} 张中的 {n} 张图片 — 其余无法获取。",
   "Image inserted with its source": "已插入图片及其来源",
   "{n} images inserted with their sources": "已插入 {n} 张图片及其来源",
+  // context menu (editor/contextmenu.ts)
+  "Copy": "复制",
+  "Cut": "剪切",
+  "Paste": "粘贴",
+  "Copy slide": "复制幻灯片",
+  "Bring to front": "置于顶层",
+  "Send to back": "置于底层",
+  "Zoom to object": "缩放到对象",
+  "Reset zoom": "重置缩放",
+  "Open settings": "打开设置",
+  "Format…": "格式…",
+  "Slide settings": "幻灯片设置",
+  "Nothing to paste — use ⌘V": "没有可粘贴的内容 — 请使用 ⌘V",
 }

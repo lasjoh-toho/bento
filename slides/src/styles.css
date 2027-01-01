@@ -4128,3 +4128,14 @@ svg.cb { fill: #3a3a38; stroke: none; }
 .ed-focusbar span { flex: 1; min-width: 0; }
 .ed-focusbar button { flex: none; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); background: var(--field); color: inherit; font: inherit; cursor: pointer; }
 .ed-focusbar button:hover { border-color: var(--accent); }
+
+/* Kontextmenü der Arbeitsfläche (editor/contextmenu.ts) */
+.ed-menu.ed-ctxmenu { display: flex; position: fixed; top: 0; inset-inline-start: auto; z-index: 10000; min-width: 210px; max-height: calc(100vh - 8px); overflow-y: auto; }
+.ed-ctx-item { gap: 8px; }
+.ed-ctx-ico { display: inline-flex; width: 16px; justify-content: center; flex: none; opacity: 0.8; }
+.ed-ctx-label { flex: 1; text-align: start; }
+.ed-ctx-keys { color: var(--muted, #8a94a3); font-size: 11px; padding-inline-start: 16px; }
+.ed-ctx-item:disabled { opacity: 0.45; cursor: default; }
+.ed-ctx-head { font-size: 11px; font-weight: 600; color: var(--muted, #8a94a3); padding: 6px 8px 2px; text-transform: uppercase; letter-spacing: 0.04em; }
+.ed-ctx-note { font-size: 12px; padding: 2px 8px 2px 32px; color: var(--ink, inherit); opacity: 0.85; }
+.ed-section.ed-sec-flash { background: color-mix(in srgb, var(--accent, #e8a33d) 22%, transparent); transition: background 0.4s; }

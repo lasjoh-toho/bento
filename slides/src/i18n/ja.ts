@@ -914,4 +914,17 @@ export const ja: Catalog = {
   "{n} of {all} images inserted — the others could not be fetched.": "{all} 枚中 {n} 枚の画像を挿入しました — 残りは取得できませんでした。",
   "Image inserted with its source": "出典付きで画像を挿入しました",
   "{n} images inserted with their sources": "出典付きで {n} 枚の画像を挿入しました",
+  // context menu (editor/contextmenu.ts)
+  "Copy": "コピー",
+  "Cut": "切り取り",
+  "Paste": "貼り付け",
+  "Copy slide": "スライドをコピー",
+  "Bring to front": "最前面へ移動",
+  "Send to back": "最背面へ移動",
+  "Zoom to object": "オブジェクトにズーム",
+  "Reset zoom": "ズームをリセット",
+  "Open settings": "設定を開く",
+  "Format…": "書式設定…",
+  "Slide settings": "スライドの設定",
+  "Nothing to paste — use ⌘V": "貼り付けるものがありません — ⌘V を使ってください",
 }

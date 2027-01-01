@@ -914,4 +914,17 @@ export const fr: Catalog = {
   "{n} of {all} images inserted — the others could not be fetched.": "{n} images sur {all} insérées — les autres n’ont pas pu être récupérées.",
   "Image inserted with its source": "Image insérée avec sa source",
   "{n} images inserted with their sources": "{n} images insérées avec leurs sources",
+  // context menu (editor/contextmenu.ts)
+  "Copy": "Copier",
+  "Cut": "Couper",
+  "Paste": "Coller",
+  "Copy slide": "Copier la diapositive",
+  "Bring to front": "Mettre au premier plan",
+  "Send to back": "Mettre à l’arrière-plan",
+  "Zoom to object": "Zoomer sur l’objet",
+  "Reset zoom": "Réinitialiser le zoom",
+  "Open settings": "Ouvrir les réglages",
+  "Format…": "Format…",
+  "Slide settings": "Réglages de la diapositive",
+  "Nothing to paste — use ⌘V": "Rien à coller — utilisez ⌘V",
 }
