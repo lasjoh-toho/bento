@@ -341,6 +341,13 @@ if (location.hash === '#present' || kiosk.unattended) editor.present(true, false
     return serializeFile(store.doc)
   },
   undo: () => store.undo(),
+  /** Bildfilter settings for an image element (default: the selected one); also used by a host context menu */
+  openImageFilter: (elId?: string) => editor.openImageFilter(elId),
+  /** Human-readable summary of an image's filter ('' if none), e.g. for a context menu entry */
+  imageFilterOf: (elId: string) => {
+    const el = store.element(elId)
+    return el && el.type === 'image' && el.filter ? { filter: el.filter, text: window.AgBildfilter?.describe(el.filter) ?? '' } : null
+  },
   redo: () => store.redo(),
   get selection() {
     return store.selection.slice()

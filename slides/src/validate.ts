@@ -283,7 +283,7 @@ export function validateDoc(doc: BentoDoc, opts: ValidateOpts = {}): ValidateRes
             message: `Connector ${side} references element "${end.el}", which is not on this slide — that end is dropped and stops following.` })
         }
       }
-      for (const key of ['src', 'asset', 'poster'] as const) {
+      for (const key of ['src', 'asset', 'poster', 'mask', 'filterOrig'] as const) {
         const ref = (el as any)[key]
         if (typeof ref === 'string' && ref.startsWith('asset:') && !assets[ref.slice(6)]) {
           add({ ...at, code: 'missing-asset', severity: 'error', path: key,

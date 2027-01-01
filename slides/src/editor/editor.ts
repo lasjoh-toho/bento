@@ -536,6 +536,9 @@ export class Editor {
       this.store.commit(() => {
         target.src = internAsset(this.store.doc, src)
         target.source = source
+        // a new picture starts without the old one's filter (its original would be the old picture)
+        delete target.filter
+        delete target.filterOrig
         // keep the width and the centre, follow the new aspect ratio
         const cy = target.y + target.h / 2
         target.h = Math.round(target.w * nh / nw)
@@ -2675,6 +2678,18 @@ export class Editor {
 
   /** Open the speaker view now (a launcher twin of the Slide-panel button) so it
    *  can be placed on a second screen before presenting — present mode adopts it. */
+  /** Bildfilter for an image element (default: the one selected) — opens the properties panel and the filter
+   *  settings in it. Entry point for a context menu ("Zu den Einstellungen"). Returns false if it is no image. */
+  openImageFilter(elId?: string): boolean {
+    const id = elId ?? (this.store.selection.length === 1 ? this.store.selection[0] : undefined)
+    const el = id ? this.store.element(id) : undefined
+    if (!el || el.type !== 'image') return false
+    if (this.store.selection.length !== 1 || this.store.selection[0] !== id) this.store.select([id!])
+    if (this.props.classList.contains('ed-collapsed')) this.togglePanel('right')
+    void this.panel.openImageFilter(id!)
+    return true
+  }
+
   openSpeakerView() {
     const w = openSpeakerWindow(
       `${this.store.doc.title} — ${t('Speaker view')}`,

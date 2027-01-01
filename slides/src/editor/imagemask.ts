@@ -495,5 +495,8 @@ export async function bakeImagePermanent(store: Store, elId: string): Promise<vo
     live.src = internAsset(store.doc, dataUrl)
     delete live.crop
     delete live.mask
+    // the filter is baked in with the rest; its original no longer matches the new picture
+    delete live.filter
+    delete live.filterOrig
   })
 }

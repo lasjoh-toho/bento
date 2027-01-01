@@ -364,7 +364,7 @@ export class PropsPanel {
    */
   private static RANK: Record<string, number> = {
     'Text': 1, 'Shape': 1, 'Image': 1, 'Diagram': 1, 'Chart': 1, 'Table': 1, 'Audio': 1, 'Video': 1, 'Kamera': 1, 'Position & size': 1, 'Arrange': 1,
-    'Typography': 2, 'Fill & stroke': 2, 'Alt text': 2, 'Fit & corners': 2, 'Ausschneiden und Freistellen': 2, 'Series': 2, 'Data': 2, 'Slices': 2,
+    'Typography': 2, 'Fill & stroke': 2, 'Alt text': 2, 'Fit & corners': 2, 'Ausschneiden und Freistellen': 2, 'Bildfilter': 2, 'Series': 2, 'Data': 2, 'Slices': 2,
     'Advanced (JSON)': 2, 'Style': 2, 'Camera': 2, 'Bildausschnitt': 2, 'Auf andere Folie kopieren': 2, 'Source & playback': 2,
     'Slide': 3, 'Farben': 3, 'Layout': 3, 'Effects': 3,
     'Übergang': 4, 'Morph': 4.1, 'Animationsschritte': 4.2, 'Presenting': 4.3,
@@ -3025,7 +3025,8 @@ export class PropsPanel {
         this.mutate(el.id, (e) => {
           const ie = e as ImageElement
           // Klonstempel: das Bild selbst hat sich geändert (nachgemalte Stellen) — es ersetzt den gezeigten Ausschnitt
-          if (r.color) { ie.src = internAsset(this.store.doc, r.color); delete ie.crop }
+          // the stamped picture already carries the filter, so it becomes the new unfiltered original
+          if (r.color) { ie.src = internAsset(this.store.doc, r.color); delete ie.crop; delete ie.filter; delete ie.filterOrig }
           ie.mask = internAsset(this.store.doc, r.mask)
         }, true)
         this.rebuild(true)
@@ -3085,6 +3086,83 @@ export class PropsPanel {
       })
       this.host.appendChild(bakeBtn)
     }
+    this.buildImageFilterProps(el.id, img)
+  }
+
+  /** Bildfilter (shared Bildfilter-Kern, MIT, same file and settings as the Collegare layout editor; Jo, 1.1.2027:
+   *  „Filter aus Broschüre bitte auch in slides und Pinnwand“). The result is baked into src, the original stays in
+   *  filterOrig for re-editing/removal. */
+  private buildImageFilterProps(elId: string, img: ImageElement) {
+    this.section(t('Bildfilter'))
+    const btn = document.createElement('button')
+    btn.className = 'ed-btn ed-btn-block'
+    btn.textContent = img.filter ? t('Filter bearbeiten…') : t('Filter…')
+    btn.dataset.tooltip = t('Graustufen, Tontrennung, Schwellwert, Dither, Raster, Xerox, Helligkeit und Kontrast, Abwedeln und Nachbelichten — wie im Layout-Editor.')
+    btn.addEventListener('click', () => { void this.openImageFilter(elId) })
+    this.host.appendChild(btn)
+    if (img.filter) {
+      const what = document.createElement('p')
+      what.className = 'ed-hint'
+      what.textContent = window.AgBildfilter?.describe(img.filter) || ''
+      if (!window.AgBildfilter) void import('./bildfilter.js').then(() => { what.textContent = window.AgBildfilter?.describe(img.filter!) || '' })
+      this.host.appendChild(what)
+      const off = document.createElement('button')
+      off.className = 'ed-btn ed-btn-block'
+      off.textContent = t('Filter entfernen')
+      off.addEventListener('click', () => this.mutate(elId, (e) => {
+        const ie = e as ImageElement
+        if (ie.filterOrig) ie.src = ie.filterOrig
+        delete ie.filter
+        delete ie.filterOrig
+      }, true))
+      this.host.appendChild(off)
+    }
+  }
+
+  /** Opens the filter settings for an image element (also the entry point for a context menu: editor.openImageFilter). */
+  async openImageFilter(elId: string): Promise<void> {
+    await import('./bildfilter.js')
+    const kern = window.AgBildfilter
+    const cur = this.store.element(elId) as ImageElement | undefined
+    if (!kern || !cur || cur.type !== 'image') return
+    const orig = cur.filterOrig ?? cur.src
+    // live preview right on the slide: swap the canvas image, restore on cancel
+    const shown = () => this.canvas.elementNode(elId)?.querySelector<HTMLImageElement>('img') ?? null
+    const before = shown()?.src
+    const r = await kern.open({
+      src: resolveAsset(this.store.doc, orig),
+      fx: cur.filter,
+      title: t('Bildfilter'),
+      format: 'auto',
+      // slides are often dark: a new dither/raster starts on white paper instead of see-through
+      paper: '#ffffff',
+      preview: (url) => { const im = shown(); if (im) im.src = url ?? resolveAsset(this.store.doc, orig) },
+      side: () => {
+        const props = document.querySelector<HTMLElement>('.ed-props')
+        const pr = props && !props.classList.contains('ed-collapsed') ? props.getBoundingClientRect() : null
+        if (pr && pr.width > 160) return { left: pr.left, top: pr.top, width: pr.width, height: pr.height }
+        const sc = document.querySelector<HTMLElement>('.ed-scroll')?.getBoundingClientRect()
+        if (!sc) return null
+        const w = Math.min(300, sc.width / 3)
+        return { left: sc.right - w, top: sc.top, width: w, height: sc.height }
+      },
+      theme: document.documentElement.classList.contains('dark') || document.documentElement.dataset.theme === 'dark' ? 'dark' : undefined,
+    })
+    if (!r) { const im = shown(); if (im && before) im.src = before; return }
+    const on = kern.active(r.fx)
+    this.mutate(elId, (e) => {
+      const ie = e as ImageElement
+      if (on) {
+        ie.filterOrig = internAsset(this.store.doc, orig)
+        ie.src = internAsset(this.store.doc, r.src)
+        ie.filter = r.fx
+      } else {
+        ie.src = orig
+        delete ie.filter
+        delete ie.filterOrig
+      }
+    }, true)
+    this.rebuild(true)
   }
 
   /** Author/Erstveröffentlichungsort are freely editable (they're the

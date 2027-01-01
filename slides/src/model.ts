@@ -310,6 +310,18 @@ export interface ImageElement extends ElementBase {
    */
   mask?: string
   /**
+   * Optional image filter settings (shared Bildfilter-Kern, same format as the
+   * Collegare layout editor: { mode: 'gray'|'poster'|'threshold'|'fs'|
+   * 'atkinson'|'bayer'|'halftone'|'lines'|'xerox', bright, contrast, thresh,
+   * cell, … }). The filtered picture is BAKED into `src`, so every renderer,
+   * old shells included, just shows `src`; `filterOrig` keeps the unfiltered
+   * original so the filter can be re-edited or removed. Additive: old files
+   * lack both. Crop and mask stay valid (fractions / same aspect ratio).
+   */
+  filter?: Record<string, unknown>
+  /** The unfiltered original of `src` while `filter` is set ("asset:<key>" or data: URI). */
+  filterOrig?: string
+  /**
    * Source-citation metadata — set automatically when an image comes
    * through a proxy fetch (bentopaste.js's paste-and-split flow), editable
    * afterward in the properties panel, or added by hand for any image.
@@ -1278,6 +1290,8 @@ export function findUsedAssetAndFontKeys(doc: BentoDoc): { assetKeys: Set<string
       if (src) assetKeys.add(src)
       const mask = assetKeyFrom(el.mask)
       if (mask) assetKeys.add(mask)
+      const filterOrig = assetKeyFrom(el.filterOrig)
+      if (filterOrig) assetKeys.add(filterOrig)
     } else if (el.type === 'svg') {
       if (el.asset) assetKeys.add(el.asset)
     } else if (el.type === 'media') {
