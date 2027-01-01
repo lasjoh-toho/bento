@@ -927,4 +927,8 @@ export const zhHans: Catalog = {
   "Format…": "格式…",
   "Slide settings": "幻灯片设置",
   "Nothing to paste — use ⌘V": "没有可粘贴的内容 — 请使用 ⌘V",
+  "Send to previous slide": "发送到上一张幻灯片",
+  "Send to next slide": "发送到下一张幻灯片",
+  "Already on slide {n} — selected there": "已在第 {n} 张幻灯片上 — 已在那里选中",
+  "Now also on slide {n}, linked by Morph — move it there (e.g. past the edge) and it glides between the slides": "现在也在第 {n} 张幻灯片上，通过平滑变形连接 — 在那里移动它（例如移出边缘），它会在幻灯片之间滑动",
 }

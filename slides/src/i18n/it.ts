@@ -927,4 +927,8 @@ export const it: Catalog = {
   "Format…": "Formato…",
   "Slide settings": "Impostazioni diapositiva",
   "Nothing to paste — use ⌘V": "Niente da incollare — usa ⌘V",
+  "Send to previous slide": "Invia alla diapositiva precedente",
+  "Send to next slide": "Invia alla diapositiva successiva",
+  "Already on slide {n} — selected there": "Già sulla diapositiva {n} — selezionato lì",
+  "Now also on slide {n}, linked by Morph — move it there (e.g. past the edge) and it glides between the slides": "Ora anche sulla diapositiva {n}, collegato con Morph — spostalo lì (ad es. oltre il bordo) e scivola tra le diapositive",
 }

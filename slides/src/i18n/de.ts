@@ -992,4 +992,8 @@ export const de: Catalog = {
   "Format…": "Formatieren …",
   "Slide settings": "Folieneinstellungen",
   "Nothing to paste — use ⌘V": "Nichts zum Einfügen — nimm ⌘V",
+  "Send to previous slide": "Auf vorige Folie senden",
+  "Send to next slide": "Auf nächste Folie senden",
+  "Already on slide {n} — selected there": "Liegt schon auf Folie {n} — dort ausgewählt",
+  "Now also on slide {n}, linked by Morph — move it there (e.g. past the edge) and it glides between the slides": "Jetzt auch auf Folie {n}, per Morph verbunden — dort verschieben (z. B. über den Rand), dann gleitet es zwischen den Folien",
 }

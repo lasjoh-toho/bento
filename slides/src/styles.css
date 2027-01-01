@@ -4094,6 +4094,12 @@ svg.cb { fill: #3a3a38; stroke: none; }
 .ed-mv-btn:hover:not(:disabled) { background: rgb(255 255 255 / 0.14); }
 .ed-mv-btn:disabled { opacity: 0.35; cursor: default; }
 .ed-mv-btn svg { width: 18px; height: 18px; }
+.ed-mv-btn.ed-mv-play {
+  display: inline-flex; gap: 6px; width: auto; padding: 0 12px 0 10px; font: inherit; font-weight: 600;
+  background: #FF9E8A; border-color: #FF9E8A; color: #16273E;
+}
+.ed-mv-btn.ed-mv-play:hover:not(:disabled) { background: #ffb4a4; }
+.ed-mv-btn.ed-mv-play svg { width: 14px; height: 14px; }
 .ed-mv-stage { position: relative; min-height: 0; overflow: hidden; }
 .ed-mv-panes { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 140px; padding: 0 70px; }
 .ed-mv-pane { display: flex; flex-direction: column; gap: 6px; }

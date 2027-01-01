@@ -927,4 +927,8 @@ export const ja: Catalog = {
   "Format…": "書式設定…",
   "Slide settings": "スライドの設定",
   "Nothing to paste — use ⌘V": "貼り付けるものがありません — ⌘V を使ってください",
+  "Send to previous slide": "前のスライドに送る",
+  "Send to next slide": "次のスライドに送る",
+  "Already on slide {n} — selected there": "スライド {n} に既にあります — そこで選択しました",
+  "Now also on slide {n}, linked by Morph — move it there (e.g. past the edge) and it glides between the slides": "スライド {n} にも配置し、変形でつなぎました — そこで移動すると（例：端の外へ）スライド間を滑らかに動きます",
 }

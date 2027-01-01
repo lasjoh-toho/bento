@@ -927,4 +927,8 @@ export const zhHant: Catalog = {
   "Format…": "格式…",
   "Slide settings": "投影片設定",
   "Nothing to paste — use ⌘V": "沒有可貼上的內容 — 請使用 ⌘V",
+  "Send to previous slide": "傳送到上一張投影片",
+  "Send to next slide": "傳送到下一張投影片",
+  "Already on slide {n} — selected there": "已在第 {n} 張投影片上 — 已在那裡選取",
+  "Now also on slide {n}, linked by Morph — move it there (e.g. past the edge) and it glides between the slides": "現在也在第 {n} 張投影片上，透過轉化連接 — 在那裡移動它（例如移出邊緣），它會在投影片之間滑動",
 }

@@ -96,6 +96,12 @@ export function unpairElement(doc: BentoDoc, bIdx: number, bId: string) {
   rekeyForward(doc, bIdx + 1, old, next)
 }
 
+/** Abspielen aus der Morph-Ansicht (Jo, 1.1.2027): der Editor meldet hier, wie er
+ *  die Vorführung ab einer Folie startet; `onEnd` bekommt die zuletzt gezeigte Folie. */
+type MorphPlayer = (from: number, onEnd: (last: number) => void) => void
+let player: MorphPlayer | null = null
+export function setMorphPlayer(fn: MorphPlayer | null) { player = fn }
+
 export function openMorphView(store: Store, startIdx = store.currentIndex) {
   document.querySelector('.ed-morphview')?.remove()
   const prevFocus = document.activeElement as HTMLElement | null
@@ -113,8 +119,11 @@ export function openMorphView(store: Store, startIdx = store.currentIndex) {
   const title = el('div', 'ed-mv-title')
   const nextB = btn(ICONS.chevronRight, t('Nächstes Folienpaar'))
   const hint = el('div', 'ed-mv-hint')
+  const playB = btn(`${ICONS.play}<span>${t('Abspielen')}</span>`, t('Vorführung ab der linken Folie abspielen (im Fenster). Esc beendet sie und führt hierher zurück.'), 'ed-mv-play')
   const closeB = btn(ICONS.close, t('Schließen'), 'ed-mv-close')
-  bar.append(prevB, title, nextB, hint, closeB)
+  bar.append(prevB, title, nextB, hint)
+  if (player) bar.append(playB)
+  bar.append(closeB)
   const stage = el('div', 'ed-mv-stage')
   const foot = el('div', 'ed-mv-foot')
   root.append(bar, stage, foot)
@@ -140,6 +149,7 @@ export function openMorphView(store: Store, startIdx = store.currentIndex) {
       stage.innerHTML = ''
       stage.appendChild(el('p', 'ed-mv-empty', t('Für Morph braucht es mindestens zwei Folien.')))
       title.textContent = ''
+      playB.disabled = true
       return
     }
     aIdx = Math.max(0, Math.min(aIdx, d.slides.length - 2))
@@ -150,6 +160,7 @@ export function openMorphView(store: Store, startIdx = store.currentIndex) {
     title.textContent = t('Folie {a} → Folie {b}', { a: String(aIdx + 1), b: String(aIdx + 2) })
     prevB.disabled = aIdx === 0
     nextB.disabled = aIdx >= d.slides.length - 2
+    playB.disabled = false
     hint.textContent = picked
       ? t('Jetzt das Gegenstück auf der anderen Folie anklicken (Esc bricht ab).')
       : t('Element links, dann sein Gegenstück rechts anklicken: beide morphen ineinander. Auf das × einer Linie klicken trennt das Paar.')
@@ -304,12 +315,22 @@ export function openMorphView(store: Store, startIdx = store.currentIndex) {
   prevB.addEventListener('click', () => { aIdx--; picked = null; render() })
   nextB.addEventListener('click', () => { aIdx++; picked = null; render() })
   closeB.addEventListener('click', close)
+  function play() {
+    const run = player
+    if (!run || doc().slides.length < 2) return
+    const from = aIdx
+    close()
+    // nach dem Ende wieder das Folienpaar mit dem zuletzt gesehenen Übergang zeigen
+    run(from, (last) => openMorphView(store, Math.max(0, last - 1)))
+  }
+  playB.addEventListener('click', play)
   root.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
       ev.stopPropagation()
       if (picked) { picked = null; render() } else close()
     } else if (ev.key === 'ArrowLeft' && aIdx > 0) { aIdx--; picked = null; render() }
     else if (ev.key === 'ArrowRight' && aIdx < doc().slides.length - 2) { aIdx++; picked = null; render() }
+    else if ((ev.key === 'p' || ev.key === 'P') && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { ev.preventDefault(); play() }
   })
   // changes from elsewhere (undo in the host header, a collaborator) redraw the view
   const off = store.on('doc', () => { if (root.isConnected) render() })

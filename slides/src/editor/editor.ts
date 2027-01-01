@@ -11,6 +11,7 @@ import {
   applyChartPalette, applyLayout, builtinLayouts, defaultChart, defaultImage, defaultMedia, defaultShape, defaultTable, defaultText,
   instantiateLayout, internAsset, isLightBg, layoutElementIds, newDocId, parseDoc, readableInk, removeUnusedAssets, syncLinkedChart, uid, formatBytesMB, downscaleImageDataUrl,
   chartOptionFromTable, gridToTableContent, tableChartColumns,
+  morphKey,
   type ChartElement, type ShapeKind, type Slide, type SlideElement, type TableElement,
 } from '../model'
 import { THEME_CHOICES, setTheme, themeChoice } from '../../../kernel/src/theme.ts'
@@ -35,6 +36,7 @@ import { isMacOS, openSpeakerWindow, speakerIdleBody } from '../screens'
 import { borderPoint, boxCenter, lineEndpoints, setLineEndpoints, sideMidpoint } from './lineedit'
 import { ICONS } from '../icons'
 import { openContextMenu, type CtxEntry } from './contextmenu'
+import { setMorphPlayer } from './morphview'
 import { t, setLocale, locale, localeChoices, LOCALE_CHOICES, applyDirection, isRtl } from '../i18n'
 import { availablePacks, fetchPack, markFileSaved, packCoverage, packsInFile, stageForFile, unstageFromFile } from '../packs'
 import { injectFonts } from '../fonts'
@@ -137,6 +139,11 @@ export class Editor {
     this.wireAutosave()
     this.wirePaste()
     this.wireContextMenu()
+    // „Abspielen“ in der Morph-Ansicht: im Fenster ab der linken Folie, danach zurück in die Ansicht
+    setMorphPlayer((from, onEnd) => {
+      this.store.goTo(from)
+      this.present(false, false, {}, onEnd)
+    })
     store.on('doc', () => this.syncLinkedCharts())
     store.on('doc', () => this.syncConnectors())
     document.addEventListener('bento:apply-layout', ((ev: CustomEvent) => {
@@ -2698,7 +2705,7 @@ export class Editor {
     if (!w) this.toast(t('Couldn’t open the speaker view — allow pop-ups for this site.'))
   }
 
-  present(fromStart = false, fullscreen = false, kioskOpts: { autoAdvanceMs?: number; loop?: boolean } = {}) {
+  present(fromStart = false, fullscreen = false, kioskOpts: { autoAdvanceMs?: number; loop?: boolean } = {}, onExit?: (last: number) => void) {
     if (this.presenting) return
     // They've started a slideshow — retire the first-run nudge for good.
     lsSet('bento-slideshow-started', '1')
@@ -2717,6 +2724,7 @@ export class Editor {
         this.store.goTo(last)
         this.canvas.render()
         if (this.pendingRecovery) { const show = this.pendingRecovery; this.pendingRecovery = null; show() }
+        onExit?.(last)
       }, {
         fullscreen,
         autoAdvanceMs: kioskOpts.autoAdvanceMs,
@@ -3867,6 +3875,62 @@ export class Editor {
     })
   }
 
+  /** index of the previous/next slide in show order (states skipped; from a state, its parent's place), -1 if none */
+  private linearNeighbour(dir: 1 | -1): number {
+    const slides = this.store.doc.slides
+    let i = this.store.currentIndex
+    const parent = slides[i]?.stateOf
+    if (parent) {
+      const p = slides.findIndex((s) => s.id === parent)
+      if (p >= 0) i = p
+    }
+    for (let j = i + dir; j >= 0 && j < slides.length; j += dir) if (!slides[j].stateOf) return j
+    return -1
+  }
+
+  /** „Auf vorige/nächste Folie senden“ (Jo, 1.1.2027): a copy of the selected elements
+   *  lands on the neighbouring slide with the same morph key, and the slide entered
+   *  between the two gets the Morph transition. Moved there (e.g. past the slide edge),
+   *  the object glides in from there — or out to there. One undo step; afterwards the
+   *  editor shows the target slide with the copies selected. */
+  private sendToSlide(els: SlideElement[], dir: 1 | -1) {
+    const fromIdx = this.store.currentIndex
+    const toIdx = this.linearNeighbour(dir)
+    if (toIdx < 0 || !els.length) return
+    const doc = this.store.doc
+    const target = doc.slides[toIdx]
+    const entered = dir === 1 ? target : doc.slides[fromIdx]
+    const select: string[] = []
+    const copies: SlideElement[] = []
+    const taken = new Set(target.elements.map((e) => e.id))
+    let already = 0
+    for (const el of els) {
+      const key = morphKey(el)
+      const partner = target.elements.find((e) => morphKey(e) === key)
+      if (partner) { select.push(partner.id); already++; continue }
+      const copy = JSON.parse(JSON.stringify(el)) as SlideElement
+      if (taken.has(copy.id)) {
+        copy.id = uid(el.type[0])
+        copy.morphId = key
+      }
+      taken.add(copy.id)
+      copies.push(copy)
+      select.push(copy.id)
+    }
+    const morphOn = entered.transition !== 'morph' && (copies.length > 0 || already > 0)
+    if (copies.length || morphOn) {
+      this.store.commit(() => {
+        if (copies.length) target.elements.push(...copies)
+        if (morphOn) entered.transition = 'morph'
+      })
+    }
+    this.store.goTo(toIdx)
+    this.store.select(select)
+    const n = String(doc.slides.filter((s, i) => i <= toIdx && !s.stateOf).length)
+    if (!copies.length) this.toast(t('Already on slide {n} — selected there', { n }))
+    else this.toast(t('Now also on slide {n}, linked by Morph — move it there (e.g. past the edge) and it glides between the slides', { n }))
+  }
+
   private duplicateSelection() {
     const els = this.store.selectedElements
     if (!els.length) return
@@ -4013,6 +4077,12 @@ export class Editor {
         { label: t('Duplicate'), icon: ICONS.copy, keys: `${mk}D`, onClick: () => this.duplicateSelection() },
         { label: t('Bring to front'), icon: ICONS.front, onClick: () => this.panel.reorder(els, 'front') },
         { label: t('Send to back'), icon: ICONS.back, onClick: () => this.panel.reorder(els, 'back') },
+      )
+      const prevIdx = this.linearNeighbour(-1)
+      const nextIdx = this.linearNeighbour(1)
+      out.push(
+        { label: t('Send to previous slide'), icon: ICONS.chevronLeft, disabled: prevIdx < 0, onClick: () => this.sendToSlide(els, -1) },
+        { label: t('Send to next slide'), icon: ICONS.chevronRight, disabled: nextIdx < 0, onClick: () => this.sendToSlide(els, 1) },
       )
       if (els.length > 1 && !(grouped && new Set(els.map((e) => e.groupId)).size === 1)) out.push({ label: t('Group'), icon: ICONS.shapes, keys: `${mk}G`, onClick: () => this.panel.group(els) })
       if (grouped) out.push({ label: t('Ungroup'), icon: ICONS.shapes, keys: `⇧${mk}G`, onClick: () => this.panel.ungroup(els) })

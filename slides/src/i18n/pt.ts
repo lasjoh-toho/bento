@@ -925,4 +925,8 @@ export const pt: Catalog = {
   "Format…": "Formatar…",
   "Slide settings": "Configurações do slide",
   "Nothing to paste — use ⌘V": "Nada para colar — use ⌘V",
+  "Send to previous slide": "Enviar para o slide anterior",
+  "Send to next slide": "Enviar para o próximo slide",
+  "Already on slide {n} — selected there": "Já está no slide {n} — selecionado lá",
+  "Now also on slide {n}, linked by Morph — move it there (e.g. past the edge) and it glides between the slides": "Agora também no slide {n}, ligado por Morph — mova-o lá (p. ex. para fora da borda) e ele desliza entre os slides",
 }
