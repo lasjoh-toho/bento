@@ -3946,7 +3946,15 @@ export class Editor {
     if (el.backdropFilter) out.push(`${t('Backdrop')} ${el.backdropFilter} px`)
     if (el.blend && el.blend !== 'normal') out.push(`${t('Blend')}: ${el.blend}`)
     if (el.opacity != null && el.opacity < 1) out.push(`${t('Opacity')} ${Math.round(el.opacity * 100)} %`)
+    // Bildfilter aus dem gemeinsamen Kern (eigener Zweig, nur wenn schon eingebaut)
+    const img = this.imageFilterOf(el.id)
+    if (img?.text) out.unshift(img.text)
     return out
+  }
+
+  private imageFilterOf(id: string): { text?: string } | null {
+    const api = (window as unknown as { bento?: { imageFilterOf?: (id: string) => { text?: string } | null } }).bento
+    try { return api?.imageFilterOf?.(id) ?? null } catch { return null }
   }
 
   /** open the format pane at one of its sections */
@@ -4002,7 +4010,9 @@ export class Editor {
       if (fx.length) {
         out.push({ sep: true }, { head: t('Effects') })
         for (const f of fx) out.push({ note: f })
-        out.push({ label: t('Open settings'), icon: ICONS.sliders, onClick: () => this.openSettings('Effects') })
+        const api = (window as unknown as { bento?: { openImageFilter?: (id?: string) => void } }).bento
+        const imgFx = !!this.imageFilterOf(els[0].id) && typeof api?.openImageFilter === 'function'
+        out.push({ label: t('Open settings'), icon: ICONS.sliders, onClick: () => (imgFx ? api!.openImageFilter!(els[0].id) : this.openSettings('Effects')) })
       } else {
         out.push({ sep: true }, { label: t('Format…'), icon: ICONS.sliders, onClick: () => this.openSettings('Effects') })
       }
