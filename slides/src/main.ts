@@ -25,6 +25,7 @@ import { Store } from './store'
 import { Editor } from './editor/editor'
 import { moodleConfig, takeUnsavedMoodleDoc } from './editor/moodle'
 import { hostConfig } from './editor/host'
+import { setMathExtensions } from './render'
 import { playlistConfig } from './editor/playlist'
 import { startPresentation } from './present'
 import { SyncSession } from './sync/session'
@@ -45,6 +46,9 @@ configureApp({
 registerPreview((doc) => buildSlidePreview(doc as BentoDoc))
 
 capturePristine()
+
+// Chemistry and structural formulas in math, when the host offers them (render.ts, loaded on first use)
+setMathExtensions(hostConfig?.mathExtensions)
 
 // Theme: after capturePristine, before the first paint.
 //

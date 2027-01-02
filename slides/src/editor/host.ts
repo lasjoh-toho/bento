@@ -69,6 +69,8 @@ export interface HostConfig {
   webImages?: boolean
   /** toast shown when a web image is refused (webImages false) */
   webImagesHint?: string
+  /** formula extensions (chemistry, structural formulas) as script URLs, loaded on first use — see render.ts */
+  mathExtensions?: { chem?: string; struktur?: string }
 }
 
 export type HostInsertKind = 'wordart' | 'shape' | 'formula'

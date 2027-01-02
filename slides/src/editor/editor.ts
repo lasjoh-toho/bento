@@ -121,6 +121,8 @@ export class Editor {
     private root: HTMLElement,
     private store: Store,
   ) {
+    // a formula extension finished loading: repaint the thumbnails that show formulas
+    window.addEventListener('bento:mathready', () => { this.thumbCache.clear(); this.scheduleThumbs() })
     this.build()
     this.wireKeyboard()
     store.on('slides', () => this.rebuildSidebar())

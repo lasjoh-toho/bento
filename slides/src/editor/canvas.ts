@@ -84,6 +84,8 @@ export class SlideCanvas {
     this.stage.addEventListener('click', (ev) => {
       if ((ev.target as HTMLElement).closest('a[href]')) ev.preventDefault()
     }, true)
+    // a formula extension (chemistry, structural formulas) finished loading: paint its formulas
+    window.addEventListener('bento:mathready', () => this.render())
     this.scaleHost = document.createElement('div')
     this.scaleHost.className = 'ed-stage-scale'
     this.stage.appendChild(this.scaleHost)

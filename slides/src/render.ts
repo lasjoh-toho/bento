@@ -449,14 +449,75 @@ function tagSymbols(mathml: string): string {
   return tpl.innerHTML
 }
 
+/**
+ * Optional formula extensions a host offers (chemistry \ce/\pu via temml's
+ * mhchem, structural formulas \smiles/\struktur via the host's own script).
+ * Both are plain script URLs, loaded on the first formula that needs them;
+ * until then the formula stays as typed, afterwards 'bento:mathready' fires
+ * on window and the canvas repaints. Without a host nothing changes.
+ */
+export interface MathExtensions {
+  /** temml mhchem script (expects a global `temml`, defines \ce and \pu) */
+  chem?: string
+  /** script defining window.FormelStruktur { ready(tex), load(tex), render(tex, mathFn) } */
+  struktur?: string
+}
+let mathExt: MathExtensions = {}
+export function setMathExtensions(x: MathExtensions | undefined | null) { mathExt = x || {} }
+const extState: Record<string, 'loading' | 'ready' | 'failed'> = {}
+interface FormelStrukturApi { ready(t: string): boolean; load(t: string): Promise<unknown>; render(t: string, m: (p: string) => string): string }
+const structApi = () => (globalThis as unknown as { FormelStruktur?: FormelStrukturApi }).FormelStruktur
+function loadExt(key: 'chem' | 'struktur', url: string, after?: () => Promise<unknown>) {
+  if (extState[key]) return
+  extState[key] = 'loading'
+  if (key === 'chem') (globalThis as unknown as { temml: typeof temml }).temml = temml
+  const sc = document.createElement('script')
+  sc.src = url
+  const finish = (ok: boolean) => {
+    extState[key] = ok ? 'ready' : 'failed'
+    mathCache.clear()
+    window.dispatchEvent(new Event('bento:mathready'))
+  }
+  sc.onload = () => { if (after) after().then(() => finish(true), () => finish(false)); else finish(true) }
+  sc.onerror = () => finish(false)
+  document.head.appendChild(sc)
+}
+const CHEM_RE = /\\(ce|pu)(?![A-Za-z])/
+const STRUCT_RE = /\\(smiles|struktur)\s*\{/
+
 function renderMath(src: string, display: boolean): string | null {
   const key = (display ? 'D' : 'I') + src
   const hit = mathCache.get(key)
   if (hit !== undefined) return hit || null
+  const tex = decodeEntities(src)
+  if (mathExt.chem && CHEM_RE.test(tex) && extState.chem !== 'ready' && extState.chem !== 'failed') {
+    loadExt('chem', mathExt.chem)
+    return null
+  }
+  if (mathExt.struktur && STRUCT_RE.test(tex)) {
+    const api = structApi()
+    if (extState.struktur === 'ready' && api && api.ready(tex)) {
+      let html: string | null = null
+      try {
+        html = api.render(tex, (part) => temml.renderToString(part, { displayMode: false, throwOnError: false, trust: false }))
+      } catch { html = null }
+      mathCache.set(key, html ?? '')
+      return html
+    }
+    if (extState.struktur === 'ready' && api) {
+      // e.g. \smiles needs one more library: load it, then repaint
+      api.load(tex).then(() => { mathCache.clear(); window.dispatchEvent(new Event('bento:mathready')) }, () => {})
+      return null
+    }
+    if (extState.struktur !== 'failed') {
+      loadExt('struktur', mathExt.struktur, () => { const a = structApi(); return a ? a.load(tex) : Promise.reject(new Error('struktur')) })
+      return null
+    }
+  }
   let out: string | null = null
   try {
     out = tagSymbols(
-      temml.renderToString(decodeEntities(src), { displayMode: display, throwOnError: true, trust: false }),
+      temml.renderToString(tex, { displayMode: display, throwOnError: true, trust: false }),
     )
   } catch {
     out = null // not valid TeX — leave the author's text exactly as typed
